@@ -648,6 +648,7 @@ export default function StrategyScene() {
                 summoned = result.id
                 return result.state
               })
+              if (summoned) playSe('summon')
               setNaming(summoned)
             }}
             onClose={nav.pop}>
