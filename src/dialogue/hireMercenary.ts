@@ -55,10 +55,6 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
       return input && { state: debugSetGold(state, state.activeFaction!, 0), input }
     },
   },
-  afterDeclined: { label: '前に断った', setup: met('declined') },
-  afterRefused: { label: '前に断られた', setup: met('refused') },
-  formerlyHired: { label: '前に雇っていた', setup: met('hired') },
-  afterWipedOut: { label: '前に全滅させた', setup: met('wipedOut') },
   refused: {
     label: '断られる',
     setup: (state) => {
@@ -66,6 +62,18 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
       const city = state.activeFaction ? citiesOf(state, state.activeFaction)[0] : undefined
       const merc = Object.keys(state.mercenaries).sort().find((id) => prideProblem(state, state.activeFaction!, id))
       return city && merc ? { state, input: { city, merc } } : null
+    },
+  },
+}, {
+  // What happened before between the faction and the mercenary of the input, over any of the situations
+  past: {
+    label: '経緯',
+    options: {
+      first: { label: '初めて', apply: (state) => state },
+      declined: { label: '前に断った', apply: met('declined') },
+      refused: { label: '前に断られた', apply: met('refused') },
+      hired: { label: '前に雇っていた', apply: met('hired') },
+      wipedOut: { label: '前に全滅させた', apply: met('wipedOut') },
     },
   },
 })
@@ -76,12 +84,9 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
  */
 const GREETINGS = [['wipedOut', 'greetWipedOut'], ['hired', 'greetHired'], ['refused', 'greetRefused'], ['declined', 'greetDeclined']] as const
 
-/** The situation of meeting a mercenary who will sign, with gold enough, after `dealing` with them */
+/** The faction playing having had `dealing` with the mercenary before */
 function met(dealing: MercenaryDealing) {
-  return (state: GameState) => {
-    const input = market(state, (merc) => !prideProblem(state, state.activeFaction!, merc))
-    return input && { state: withDealing(debugSetGold(state, state.activeFaction!, 99999), state.activeFaction!, input.merc, dealing), input }
-  }
+  return (state: GameState, { merc }: { merc: string }): GameState => (state.activeFaction ? withDealing(state, state.activeFaction, merc, dealing) : state)
 }
 
 /** A city of the faction playing that has a mercenary within reach (one that `fits`), and the first of them */

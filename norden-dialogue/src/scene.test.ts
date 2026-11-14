@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DialogueAborted, DialoguePlayer, type DialogueProviders } from './player'
-import { defineScene, playBlock, runScene, type InputSpec, type SceneRun } from './scene'
+import { applyLayers, defineScene, layerCombinations, layerPicks, playBlock, runScene, type InputSpec, type SceneRun } from './scene'
 import type { ScriptShape } from './script'
 import { ScriptedPlayer } from './testing'
 
@@ -270,5 +270,41 @@ describe('DialoguePlayer', () => {
     player.abort()
     await expect(said).rejects.toThrow(DialogueAborted)
     expect(player.getSnapshot().active).toBe(false)
+  })
+})
+
+describe('layers', () => {
+  const scene = defineScene(script, { merc: 'character' }, async () => {}, undefined, undefined, {
+    past: {
+      label: '経緯',
+      options: {
+        first: { label: '初めて', apply: (state: string[]) => state },
+        hired: { label: '雇った', apply: (state: string[], { merc }) => [...state, `hired:${merc}`] },
+      },
+    },
+    gold: {
+      label: '金',
+      options: {
+        rich: { label: 'ある', apply: (state: string[]) => [...state, 'rich'] },
+        poor: { label: 'ない', apply: (state: string[]) => [...state, 'poor'] },
+      },
+    },
+  })
+
+  it('pick the first option of each axis unless one is chosen', () => {
+    expect(layerPicks(scene)).toEqual({ past: 'first', gold: 'rich' })
+    expect(layerPicks(scene, { past: 'hired', gold: 'unknown' })).toEqual({ past: 'hired', gold: 'rich' })
+  })
+
+  it('go over the state in the order declared, with the input given', () => {
+    expect(applyLayers(scene, ['start'], { merc: '001' }, { past: 'hired', gold: 'poor' })).toEqual(['start', 'hired:001', 'poor'])
+    expect(applyLayers(scene, ['start'], { merc: '001' })).toEqual(['start', 'rich'])
+  })
+
+  it('combine every option of every axis', () => {
+    expect(layerCombinations(scene)).toEqual([
+      { past: 'first', gold: 'rich' }, { past: 'first', gold: 'poor' }, { past: 'hired', gold: 'rich' }, { past: 'hired', gold: 'poor' },
+    ])
+    expect(layerCombinations(defineScene(script, {}, async () => {}))).toEqual([{}])
   })
 })

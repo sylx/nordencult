@@ -40,6 +40,26 @@ export interface Situation<State, I extends InputSpec> {
 
 export type Situations<State, I extends InputSpec> = Readonly<Record<string, Situation<State, I>>>
 
+/**
+ * 状況に重ねる軸の 1 つ（「経緯」など）。軸ごとに選択肢を 1 つ選び、状況の状態に、流れの入力に合わせて重ねる。
+ * 状況（「雇える」「断られる」）と重ね（「初めて」「前に全滅させた」）を掛け合わせて場面にする。最初の選択肢が既定
+ */
+export interface Layer<State, I extends InputSpec> {
+  readonly label: string
+  readonly options: Readonly<Record<string, LayerOption<State, I>>>
+}
+
+export interface LayerOption<State, I extends InputSpec> {
+  readonly label: string
+  /** 状態に重ねる。入力は流れに渡す入力（エディタで直したものも） */
+  readonly apply: (state: State, input: InputOf<I>) => State
+}
+
+export type Layers<State, I extends InputSpec> = Readonly<Record<string, Layer<State, I>>>
+
+/** 重ねの選び方（軸 → 選択肢）。無い軸・知らない選択肢は、その軸の最初の選択肢 */
+export type LayerPicks = Readonly<Record<string, string>>
+
 export interface Scene<S extends ScriptShape, State, I extends InputSpec> {
   readonly script: S
   readonly input: I
@@ -48,6 +68,8 @@ export interface Scene<S extends ScriptShape, State, I extends InputSpec> {
   readonly sample?: (state: State) => InputOf<I> | null
   /** 流れの分岐を通る状況（id → 状況）。エディタの経路と通し再生が使う */
   readonly situations?: Situations<State, I>
+  /** 状況に重ねる軸（id → 軸）。エディタで状況と掛け合わせる */
+  readonly layers?: Layers<State, I>
 }
 
 /** どのシーンでも受けるときの型 */
@@ -57,8 +79,31 @@ export type AnyScene<State> = Scene<any, State, any>
 /** 台本（import した JSON）と入力の宣言と流れから、シーンを作る */
 export function defineScene<S extends ScriptShape, State, I extends InputSpec>(
   script: S, input: I, run: SceneRun<S, State, I>, sample?: (state: State) => InputOf<I> | null, situations?: Situations<State, I>,
+  layers?: Layers<State, I>,
 ): Scene<S, State, I> {
-  return { script, input, run, sample, situations }
+  return { script, input, run, sample, situations, layers }
+}
+
+/** 軸ごとに選んだ選択肢（軸 → 選択肢の id）。選んでいない軸・知らない選択肢は最初の選択肢 */
+export function layerPicks<State, I extends InputSpec>(scene: { readonly layers?: Layers<State, I> }, picks: LayerPicks = {}): Record<string, string> {
+  return Object.fromEntries(Object.entries(scene.layers ?? {}).map(([id, layer]) => {
+    const options = Object.keys(layer.options)
+    return [id, picks[id] !== undefined && options.includes(picks[id]) ? picks[id] : options[0]]
+  }))
+}
+
+/** 状態に、軸ごとに選んだ選択肢を宣言の順に重ねる */
+export function applyLayers<State, I extends InputSpec>(scene: { readonly layers?: Layers<State, I> }, state: State, input: InputOf<I>, picks: LayerPicks = {}): State {
+  const chosen = layerPicks(scene, picks)
+  return Object.entries(scene.layers ?? {}).reduce((s, [id, layer]) => layer.options[chosen[id]]?.apply(s, input) ?? s, state)
+}
+
+/** 重ねの選び方のすべての組み合わせ（軸が無ければ、何も選ばない 1 つ） */
+export function layerCombinations<State, I extends InputSpec>(scene: { readonly layers?: Layers<State, I> }): LayerPicks[] {
+  return Object.entries(scene.layers ?? {}).reduce<LayerPicks[]>(
+    (combos, [id, layer]) => combos.flatMap((picks) => Object.keys(layer.options).map((option) => ({ ...picks, [id]: option }))),
+    [{}],
+  )
 }
 
 /** 台本の誤り（validateScript のエラー）で再生できない */

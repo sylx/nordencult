@@ -1,12 +1,12 @@
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { DialogueView, lineKey, reviewCells, type ParamType, type ScriptShape } from 'norden-dialogue'
+import { DialogueView, applyLayers, layerPicks, lineKey, reviewCells, type LayerPicks, type ParamType, type ScriptShape } from 'norden-dialogue'
 import type { PreviewVars } from './App'
 import type { Json } from './edit'
 import { CHARACTER_LIST, CHARACTER_MAP, CITY_LIST, VOICE_TONE_GROUPS, VOICE_TONE_LABELS, isDialogueId } from './game'
 import type { Preview } from './preview'
 import { ReviewContext, ReviewCounts, ReviewMark, reviewCounts } from './Review'
 import { reviewQueue, variantLabel } from './reviewQueue'
-import { BASE_STATE, sceneOf, situationsOf, startOf } from './situations'
+import { BASE_STATE, layersOf, sceneOf, situationsOf, startOf } from './situations'
 
 /** プレビューの画面の大きさ（これを枠の幅に合わせて縮める） */
 const STAGE = { width: 1120, height: 630 }
@@ -66,9 +66,11 @@ function useScale() {
 }
 
 /** 右: プレビューの画面、いま出ている文言の差し戻し、書き直しの再生、変数の仮の値と口調、ブロックの再生、通し再生（状況・選択の履歴・状態の変化） */
-export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars, situation, onSituation }: {
+export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars, situation, onSituation, picks, onPick }: {
   sceneId: string; script: ScriptShape; preview: Preview; vars: PreviewVars; hasErrors: boolean; onVars: (vars: PreviewVars) => void
   situation: string; onSituation: (id: string) => void
+  /** 重ねの軸ごとに選んだ選択肢 */
+  picks: LayerPicks; onPick: (layer: string, option: string) => void
 }) {
   const state = useSyncExternalStore(preview.subscribe, preview.getSnapshot)
   const { frame, scale } = useScale()
@@ -92,7 +94,8 @@ export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars
     onVars({ ...vars, tones })
   }
   const playScene = () => {
-    if (scene && isDialogueId(sceneId)) void preview.playScene({ id: sceneId, state: start?.state ?? BASE_STATE, input, seed, tones: vars.tones })
+    // The layers go on with the input as it is now: a mercenary chosen here has the past chosen
+    if (scene && isDialogueId(sceneId)) void preview.playScene({ id: sceneId, state: applyLayers(scene, start?.state ?? BASE_STATE, input, picks), input, seed, tones: vars.tones })
   }
 
   return (
@@ -156,6 +159,14 @@ export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars
                 {Object.entries(situationsOf(scene)).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
               </select>
             </div>
+            {Object.entries(layersOf(scene)).map(([layerId, layer]) => (
+              <div key={layerId} className="field">
+                <span className="field__label">{layer.label}</span>
+                <select value={layerPicks(scene, picks)[layerId]} onChange={(event) => onPick(layerId, event.target.value)}>
+                  {Object.entries(layer.options).map(([id, option]) => <option key={id} value={id}>{option.label}</option>)}
+                </select>
+              </div>
+            ))}
             {!start && <p className="preview__error">この状況は、ゲームの初期状態からは作れません（初期状態のまま再生します）</p>}
             {Object.entries(scene.input as Record<string, string>).map(([name, type]) => (
               <div key={name} className="field">

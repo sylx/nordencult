@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { reviewCells, scriptErrors, validateScript, type Review, type ReviewState, type ScriptShape } from 'norden-dialogue'
+import { reviewCells, scriptErrors, validateScript, type LayerPicks, type Review, type ReviewState, type ScriptShape } from 'norden-dialogue'
 import type { Json } from './edit'
 import { CHARACTER_LIST, CITY_LIST, DIALOGUE_CATALOG } from './game'
 import { Paths } from './Paths'
@@ -53,6 +53,7 @@ export function App() {
   const [preview] = useState(() => new Preview())
   const reviews = useReviews()
   const [situations, setSituations] = useState<Record<string, string>>({})
+  const [layerChoices, setLayerChoices] = useState<Record<string, LayerPicks>>({})
 
   useEffect(() => {
     const onHashChange = () => {
@@ -88,6 +89,8 @@ export function App() {
   const scene = sceneOf(selected)
   const situation = situations[selected] && Object.hasOwn(situationsOf(scene), situations[selected]) ? situations[selected] : Object.keys(situationsOf(scene))[0] ?? ''
   const setSituation = (id: string) => setSituations((current) => ({ ...current, [selected]: id }))
+  const picks = layerChoices[selected] ?? {}
+  const setPick = (layer: string, option: string) => setLayerChoices((current) => ({ ...current, [selected]: { ...current[selected], [layer]: option } }))
   // The review counts of each block, for the paths
   const blockCounts = useMemo(() => {
     const cells = script ? reviewCells(script) : []
@@ -171,7 +174,7 @@ export function App() {
               <button className="is-primary" disabled={!draft || saving} onClick={() => void save()}>{saving ? '保存中…' : '保存（Ctrl+S）'}</button>
               {notice && <span className={`toolbar__notice ${notice.error ? 'is-error' : ''}`}>{notice.text}</span>}
             </div>
-            <Paths scene={scene} blocks={Object.keys((script.blocks ?? {}) as object)} situation={situation} onSituation={setSituation} counts={blockCounts} />
+            <Paths scene={scene} blocks={Object.keys((script.blocks ?? {}) as object)} situation={situation} onSituation={setSituation} picks={picks} onPick={setPick} counts={blockCounts} />
             <ScriptEditor key={selected} script={script} problems={problems} edit={edit} vars={vars}
               onPlayBlock={(block) => void preview.playBlock(script as unknown as ScriptShape, block, vars.vars, vars.tones)} />
           </>
@@ -180,7 +183,7 @@ export function App() {
       <section className="app__preview">
         {script && (
           <PreviewPanel sceneId={selected} script={script as unknown as ScriptShape} preview={preview} vars={vars} hasErrors={scriptErrors(problems).length > 0}
-            onVars={(next) => setPreviewVars((current) => ({ ...current, [selected]: next }))} situation={situation} onSituation={setSituation} />
+            onVars={(next) => setPreviewVars((current) => ({ ...current, [selected]: next }))} situation={situation} onSituation={setSituation} picks={picks} onPick={setPick} />
         )}
       </section>
     </div>

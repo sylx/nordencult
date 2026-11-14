@@ -11,8 +11,8 @@ export { formatScript } from './format'
 export { placeholders, expandText } from './text'
 
 // シーンの実行
-export { ScriptError, defineScene, isAborted, playBlock, runScene } from './scene'
-export type { AnyScene, InputOf, InputSpec, PlayOptions, PlayedLine, RunOptions, Scene, SceneContext, SceneRun, Situation, Situations } from './scene'
+export { ScriptError, applyLayers, defineScene, isAborted, layerCombinations, layerPicks, playBlock, runScene } from './scene'
+export type { AnyScene, InputOf, InputSpec, PlayOptions, PlayedLine, RunOptions, Layer, LayerOption, LayerPicks, Layers, Scene, SceneContext, SceneRun, Situation, Situations } from './scene'
 
 // 経路（状況ごとに流れを走らせて、通り得るブロックと選択を並べる）
 export { explorePaths, seededRandom } from './explore'

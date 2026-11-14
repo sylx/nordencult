@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ScriptedPlayer, explorePaths, formatReview, formatScript, reviewCells, validateScript, type AnyScene, type Review } from 'norden-dialogue'
+import { ScriptedPlayer, applyLayers, explorePaths, layerCombinations, formatReview, formatScript, reviewCells, validateScript, type AnyScene, type Review } from 'norden-dialogue'
 import { CHARACTER_LIST } from '../data/character'
 import { contractPrice, dealingsOf, debugSetGold, debugSetStanding, flagOf, hireProblem, withDealing, type GameState } from '../game'
 import { createInitialState } from '../game/setup'
@@ -45,14 +45,18 @@ describe('the dialogue scripts', () => {
   }
 
   for (const [id, scene] of Object.entries(SCENES) as [string, AnyScene<GameState>][]) {
-    it(`${id}: its situations reach every block, from the state the editor starts with`, async () => {
+    it(`${id}: its situations, with the layers over them, reach every block, from the state the editor starts with`, async () => {
       const reached = new Set<string>()
       for (const [name, situation] of Object.entries(scene.situations ?? {})) {
         const start = situation.setup(createInitialState())
         expect(start, `${id} ${name}`).not.toBeNull()
-        const found = await explorePaths(scene, start!.input, { state: start!.state, providers: DIALOGUE_PROVIDERS })
-        expect(found.truncated).toBe(false)
-        for (const block of found.blocks) reached.add(block)
+        // With every option of the layers put over it
+        for (const picks of layerCombinations(scene)) {
+          const state = applyLayers(scene, start!.state, start!.input, picks)
+          const found = await explorePaths(scene, start!.input, { state, providers: DIALOGUE_PROVIDERS })
+          expect(found.truncated).toBe(false)
+          for (const block of found.blocks) reached.add(block)
+        }
       }
       expect([...reached].sort()).toEqual(Object.keys(scene.script.blocks).sort())
     })
