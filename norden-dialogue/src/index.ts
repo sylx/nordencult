@@ -12,7 +12,15 @@ export { placeholders, expandText } from './text'
 
 // シーンの実行
 export { ScriptError, defineScene, isAborted, playBlock, runScene } from './scene'
-export type { AnyScene, InputOf, InputSpec, PlayOptions, RunOptions, Scene, SceneContext, SceneRun } from './scene'
+export type { AnyScene, InputOf, InputSpec, PlayOptions, PlayedLine, RunOptions, Scene, SceneContext, SceneRun, Situation, Situations } from './scene'
+
+// 経路（状況ごとに流れを走らせて、通り得るブロックと選択を並べる）
+export { explorePaths, seededRandom } from './explore'
+export type { Exploration, PathNode } from './explore'
+
+// 確認（文言ごとの承認・差し戻し。親の src/dialogue/review/<id>.json）
+export { TEXT_VARIANT, cellState, charVariant, formatReview, lineKey, optionKey, reviewCells, toneVariant, withReview } from './review'
+export type { Review, ReviewCell, ReviewEntry, ReviewState } from './review'
 
 // 画面
 export { DialogueAborted, DialoguePlayer, TIMING } from './player'

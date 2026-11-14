@@ -1,8 +1,13 @@
-import { useMemo, type ReactNode } from 'react'
-import { CharacterFace, commandKind, type ScriptProblem } from 'norden-dialogue'
+import { useContext, useMemo, type ReactNode } from 'react'
+import {
+  CharacterFace, TEXT_VARIANT, charVariant, commandKind, optionKey, reviewCells, toneVariant, type ScriptProblem,
+} from 'norden-dialogue'
 import type { PreviewVars } from './App'
 import { linesToText, textToLines, withCommand, withOption, withVariant, type Json } from './edit'
 import { CHARACTER_LIST, CHARACTER_MAP, VOICE_TONE_GROUPS, VOICE_TONE_LABELS, dialogueCharacter } from './game'
+import { blockElementId } from './Paths'
+import { ReviewContext, ReviewCounts, ReviewMark, reviewCounts } from './Review'
+import { toneLabel } from './reviewQueue'
 
 interface Props {
   script: Json
@@ -15,17 +20,23 @@ interface Props {
 
 type Params = Record<string, string>
 
-const toneLabel = (tone: string) => (VOICE_TONE_LABELS as Record<string, string>)[tone]?.replace(/（.*$/, '') ?? tone
+/** 命令の文言（共通・口調・騎士）の確認のキー。確認する文言でなければ undefined */
+type KeyOf = (variant: string) => string | undefined
 
-/** 文言の欄: 空行でページを分ける */
-function LinesField({ value, onChange, nothing = false, placeholder }: { value: unknown; onChange: (lines: unknown) => void; nothing?: boolean; placeholder?: string }) {
+/** 文言の欄: 空行でページを分ける。`cellKey` があれば確認の印を付ける */
+function LinesField({ value, onChange, nothing = false, placeholder, cellKey }: {
+  value: unknown; onChange: (lines: unknown) => void; nothing?: boolean; placeholder?: string; cellKey?: string
+}) {
   const text = linesToText(value)
   const pages = Array.isArray(value) ? value.length : 1
   return (
-    <div className="lines-field">
-      <textarea value={text} rows={Math.max(1, text.split('\n').length)} placeholder={placeholder}
-        onChange={(event) => onChange(textToLines(event.target.value, value, nothing))} />
-      {pages !== 1 && <span className="lines-field__pages">{pages === 0 ? '何も言わない' : `${pages}ページ`}</span>}
+    <div className="cell">
+      <div className="lines-field">
+        <textarea value={text} rows={Math.max(1, text.split('\n').length)} placeholder={placeholder}
+          onChange={(event) => onChange(textToLines(event.target.value, value, nothing))} />
+        {pages !== 1 && <span className="lines-field__pages">{pages === 0 ? '何も言わない' : `${pages}ページ`}</span>}
+      </div>
+      {cellKey && <ReviewMark cellKey={cellKey} text={value} />}
     </div>
   )
 }
@@ -54,7 +65,7 @@ function SpeakerField({ value, params, vars, onChange }: { value: string; params
 }
 
 /** 口調別の文言: 口調ごとに 1 行。足す・消す */
-function TonesField({ command, onChange }: { command: Json; onChange: (command: Json) => void }) {
+function TonesField({ command, onChange, keyOf }: { command: Json; onChange: (command: Json) => void; keyOf: KeyOf }) {
   const tones = (command.tones ?? {}) as Record<string, unknown>
   const free = VOICE_TONE_GROUPS.map((g) => ({ ...g, ids: g.ids.filter((id) => !(id in tones)) })).filter((g) => g.ids.length > 0)
   return (
@@ -62,7 +73,7 @@ function TonesField({ command, onChange }: { command: Json; onChange: (command: 
       {Object.entries(tones).map(([tone, lines]) => (
         <div key={tone} className="tones__row">
           <span className="tones__tone" title={(VOICE_TONE_LABELS as Record<string, string>)[tone] ?? '知らない口調'}>{toneLabel(tone)}</span>
-          <LinesField value={lines} nothing placeholder="（この口調では何も言わない）" onChange={(next) => onChange(withVariant(command, 'tones', tone, next))} />
+          <LinesField value={lines} nothing placeholder="（この口調では何も言わない）" cellKey={keyOf(toneVariant(tone))} onChange={(next) => onChange(withVariant(command, 'tones', tone, next))} />
           <button className="is-small" title="この口調の文言を消す（共通の文言になる）" onClick={() => onChange(withVariant(command, 'tones', tone, undefined))}>×</button>
         </div>
       ))}
@@ -81,7 +92,7 @@ function TonesField({ command, onChange }: { command: Json; onChange: (command: 
 }
 
 /** 騎士別の文言: 騎士ごとに 1 行。足す・消す（口調別より先に使われる） */
-function CharactersField({ command, onChange }: { command: Json; onChange: (command: Json) => void }) {
+function CharactersField({ command, onChange, keyOf }: { command: Json; onChange: (command: Json) => void; keyOf: KeyOf }) {
   const characters = (command.characters ?? {}) as Record<string, unknown>
   const free = CHARACTER_LIST.filter((c) => !(c.id in characters))
   return (
@@ -89,7 +100,7 @@ function CharactersField({ command, onChange }: { command: Json; onChange: (comm
       {Object.entries(characters).map(([id, lines]) => (
         <div key={id} className="tones__row">
           <span className="tones__tone" title={`${id} だけの文言（口調別より先）`}>{CHARACTER_MAP[id]?.name ?? `${id}（存在しない騎士）`}</span>
-          <LinesField value={lines} nothing placeholder="（この騎士は何も言わない）" onChange={(next) => onChange(withVariant(command, 'characters', id, next))} />
+          <LinesField value={lines} nothing placeholder="（この騎士は何も言わない）" cellKey={keyOf(charVariant(id))} onChange={(next) => onChange(withVariant(command, 'characters', id, next))} />
           <button className="is-small" title="この騎士の文言を消す（口調別か共通の文言になる）" onClick={() => onChange(withVariant(command, 'characters', id, undefined))}>×</button>
         </div>
       ))}
@@ -108,8 +119,8 @@ function summary(command: Json): string {
   return [JSON.stringify(command[kind ?? ''] ?? null), ...rest].join('  ')
 }
 
-function CommandRow({ command, params, vars, problems, onChange }: {
-  command: Json; params: Params; vars: PreviewVars; problems: readonly ScriptProblem[]; onChange: (command: Json) => void
+function CommandRow({ command, params, vars, problems, onChange, keyOf }: {
+  command: Json; params: Params; vars: PreviewVars; problems: readonly ScriptProblem[]; onChange: (command: Json) => void; keyOf: KeyOf
 }) {
   const kind = commandKind(command) ?? '?'
   let body: ReactNode
@@ -126,9 +137,12 @@ function CommandRow({ command, params, vars, problems, onChange }: {
           {'tones' in command && <span className="mark" title="口調別の文言がある">◆ 口調別</span>}
           {'characters' in command && <span className="mark" title="騎士別の文言がある">◆ 騎士別</span>}
         </div>
-        <LinesField value={command.text} onChange={(text) => onChange({ ...command, text })} placeholder="（共通の文言）" />
-        <TonesField command={command} onChange={onChange} />
-        <CharactersField command={command} onChange={onChange} />
+        <div className="tones__row">
+          <span className="tones__tone is-common" title="口調別・騎士別の文言が無い話し手はこれを言う">共通</span>
+          <LinesField value={command.text} onChange={(text) => onChange({ ...command, text })} placeholder="（共通の文言）" cellKey={keyOf(TEXT_VARIANT)} />
+        </div>
+        <TonesField command={command} onChange={onChange} keyOf={keyOf} />
+        <CharactersField command={command} onChange={onChange} keyOf={keyOf} />
       </div>
     )
   } else if (kind === 'name') {
@@ -138,11 +152,11 @@ function CommandRow({ command, params, vars, problems, onChange }: {
           <span className="speaker__face is-empty" />
           <input className="command__name" value={String(command.name ?? '')} onChange={(event) => onChange({ ...command, name: event.target.value })} />
         </div>
-        <LinesField value={command.text} onChange={(text) => onChange({ ...command, text })} />
+        <LinesField value={command.text} onChange={(text) => onChange({ ...command, text })} cellKey={keyOf(TEXT_VARIANT)} />
       </div>
     )
   } else if (kind === 'narrate') {
-    body = <LinesField value={command.narrate} onChange={(narrate) => onChange({ ...command, narrate })} placeholder="（地の文）" />
+    body = <LinesField value={command.narrate} onChange={(narrate) => onChange({ ...command, narrate })} placeholder="（地の文）" cellKey={keyOf(TEXT_VARIANT)} />
   } else {
     body = <code className="command__summary">{summary(command)}</code>
   }
@@ -172,6 +186,9 @@ export function ScriptEditor({ script, problems, edit, vars, onPlayBlock }: Prop
   const blocks = (script.blocks ?? {}) as Record<string, unknown>
   const choices = (script.choices ?? {}) as Record<string, { options?: Record<string, unknown> }>
   const loose = problems.filter((p) => p.index === undefined)
+  const { review } = useContext(ReviewContext)
+  const cells = useMemo(() => reviewCells(script), [script])
+  const keyOf = (block: string, index: number): KeyOf => (variant) => cells.find((c) => c.block === block && c.index === index && c.variant === variant)?.key
 
   // Which tones the scene writes lines for, and how many lines each
   const written = useMemo(() => {
@@ -197,21 +214,27 @@ export function ScriptEditor({ script, problems, edit, vars, onPlayBlock }: Prop
         ))}</span>
       </div>
       <Problems problems={loose} />
-      {Object.entries(blocks).map(([block, commands]) => (
-        <section key={block} className="block">
+      {Object.entries(blocks).map(([block, commands]) => {
+        const counts = reviewCounts(review, cells.filter((c) => c.block === block))
+        return (
+        <section key={block} className="block" id={blockElementId(block)}>
           <header className="block__header">
             <h2>{block}</h2>
             <button onClick={() => onPlayBlock(block)} title="このブロックだけを、変数の仮の値で再生する">▶ 再生</button>
+            <span className="block__review">
+              <ReviewCounts counts={counts} />
+            </span>
           </header>
           <ol className="block__commands">
             {Array.isArray(commands) && commands.map((command, index) => (
               <CommandRow key={index} command={command as Json} params={params} vars={vars}
                 problems={problems.filter((p) => p.block === block && p.index === index)}
-                onChange={(next) => edit((s) => withCommand(s, block, index, () => next))} />
+                onChange={(next) => edit((s) => withCommand(s, block, index, () => next))} keyOf={keyOf(block, index)} />
             ))}
           </ol>
         </section>
-      ))}
+        )
+      })}
       {Object.keys(choices).length > 0 && (
         <section className="block">
           <header className="block__header"><h2>選択肢</h2></header>
@@ -219,9 +242,12 @@ export function ScriptEditor({ script, problems, edit, vars, onPlayBlock }: Prop
             <div key={choice} className="choice">
               <span className="choice__name">{choice}</span>
               {Object.entries(options).map(([key, text]) => (
-                <label key={key} className="choice__option"><code>{key}</code>
-                  <input value={String(text)} onChange={(event) => edit((s) => withOption(s, choice, key, event.target.value))} />
-                </label>
+                <div key={key} className="choice__option"><code>{key}</code>
+                  <div className="cell">
+                    <input className="choice__text" value={String(text)} onChange={(event) => edit((s) => withOption(s, choice, key, event.target.value))} />
+                    <ReviewMark cellKey={optionKey(choice, key)} text={text} />
+                  </div>
+                </div>
               ))}
             </div>
           ))}

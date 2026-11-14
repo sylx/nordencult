@@ -1,6 +1,7 @@
 import { CHARACTER_MAP } from '../data/character'
 import { GameRuleError } from '../game/errors'
-import { citiesOf, contractPrice, hireMercenary, hireProblem, isMercenary, mercenaryMarket, prideProblem } from '../game'
+import { citiesOf, contractPrice, debugSetGold, hireMercenary, hireProblem, isMercenary, mercenaryMarket, prideProblem } from '../game'
+import type { GameState } from '../game'
 import { gameScene } from './define'
 import script from './hireMercenary.json'
 
@@ -29,9 +30,37 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
   } else {
     await ctx.play('decline')
   }
-}, (state) => {
-  // A city of the faction playing that has a mercenary within reach, and the first of them
-  const cities = state.activeFaction ? citiesOf(state, state.activeFaction) : []
-  const city = cities.find((id) => mercenaryMarket(state, id).length > 0)
-  return city ? { city, merc: mercenaryMarket(state, city)[0] } : null
+}, (state) => market(state), {
+  hire: {
+    label: '雇える',
+    setup: (state) => {
+      const input = market(state, (merc) => !prideProblem(state, state.activeFaction!, merc))
+      return input && { state: debugSetGold(state, state.activeFaction!, 99999), input }
+    },
+  },
+  poor: {
+    label: '金が足りない',
+    setup: (state) => {
+      const input = market(state, (merc) => !prideProblem(state, state.activeFaction!, merc))
+      return input && { state: debugSetGold(state, state.activeFaction!, 0), input }
+    },
+  },
+  refused: {
+    label: '断られる',
+    setup: (state) => {
+      // Whoever will not sign with the faction, wherever they are: the scene turns them away before it looks further
+      const city = state.activeFaction ? citiesOf(state, state.activeFaction)[0] : undefined
+      const merc = Object.keys(state.mercenaries).sort().find((id) => prideProblem(state, state.activeFaction!, id))
+      return city && merc ? { state, input: { city, merc } } : null
+    },
+  },
 })
+
+/** A city of the faction playing that has a mercenary within reach (one that `fits`), and the first of them */
+function market(state: GameState, fits: (merc: string) => boolean = () => true): { city: string; merc: string } | null {
+  for (const city of state.activeFaction ? citiesOf(state, state.activeFaction) : []) {
+    const merc = mercenaryMarket(state, city).find(fits)
+    if (merc) return { city, merc }
+  }
+  return null
+}

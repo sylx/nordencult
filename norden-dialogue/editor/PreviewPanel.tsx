@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { DialogueView, type ParamType, type ScriptShape } from 'norden-dialogue'
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { DialogueView, lineKey, reviewCells, type ParamType, type ScriptShape } from 'norden-dialogue'
 import type { PreviewVars } from './App'
-import { CHARACTER_LIST, CHARACTER_MAP, CITY_LIST, SCENES, VOICE_TONE_GROUPS, VOICE_TONE_LABELS, createInitialState, isDialogueId } from './game'
+import type { Json } from './edit'
+import { CHARACTER_LIST, CHARACTER_MAP, CITY_LIST, VOICE_TONE_GROUPS, VOICE_TONE_LABELS, isDialogueId } from './game'
 import type { Preview } from './preview'
+import { ReviewContext, ReviewCounts, ReviewMark, reviewCounts } from './Review'
+import { reviewQueue, variantLabel } from './reviewQueue'
+import { BASE_STATE, sceneOf, situationsOf, startOf } from './situations'
 
 /** プレビューの画面の大きさ（これを枠の幅に合わせて縮める） */
 const STAGE = { width: 1120, height: 630 }
@@ -61,17 +65,23 @@ function useScale() {
   return { frame, scale }
 }
 
-/** 右: プレビューの画面、変数の仮の値と口調、ブロックの再生、通し再生（選択の履歴・状態の変化） */
-export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars }: {
+/** 右: プレビューの画面、いま出ている文言の差し戻し、書き直しの再生、変数の仮の値と口調、ブロックの再生、通し再生（状況・選択の履歴・状態の変化） */
+export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars, situation, onSituation }: {
   sceneId: string; script: ScriptShape; preview: Preview; vars: PreviewVars; hasErrors: boolean; onVars: (vars: PreviewVars) => void
+  situation: string; onSituation: (id: string) => void
 }) {
   const state = useSyncExternalStore(preview.subscribe, preview.getSnapshot)
   const { frame, scale } = useScale()
-  const scene = isDialogueId(sceneId) ? SCENES[sceneId] : undefined
-  const sample = useMemo(() => scene?.sample?.(createInitialState()) ?? {}, [scene])
-  const [input, setInput] = useState<Record<string, string | number>>(sample)
+  const scene = sceneOf(sceneId)
+  const start = useMemo(() => startOf(scene, situation), [scene, situation])
+  const [input, setInput] = useState<Record<string, string | number>>(start?.input ?? {})
   const [seed, setSeed] = useState(1)
-  useEffect(() => setInput(sample), [sample])
+  useEffect(() => setInput(start?.input ?? {}), [start])
+  const { review } = useContext(ReviewContext)
+  const cells = useMemo(() => reviewCells(script), [script])
+  const counts = reviewCounts(review, cells)
+  const queue = useMemo(() => reviewQueue(script as unknown as Json, review, vars), [script, review, vars])
+  const line = state.line && cells.find((c) => c.key === lineKey(state.line!.block, state.line!.ordinal, state.line!.variant))
 
   const params = Object.entries(script.params ?? {})
   const setVar = (name: string, value: string | number) => onVars({ ...vars, vars: { ...vars.vars, [name]: value } })
@@ -82,7 +92,7 @@ export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars
     onVars({ ...vars, tones })
   }
   const playScene = () => {
-    if (scene && isDialogueId(sceneId)) void preview.playScene({ id: sceneId, input, seed, tones: vars.tones })
+    if (scene && isDialogueId(sceneId)) void preview.playScene({ id: sceneId, state: start?.state ?? BASE_STATE, input, seed, tones: vars.tones })
   }
 
   return (
@@ -98,8 +108,25 @@ export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars
         <button disabled={!state.playing} onClick={() => void preview.stop()}>停止</button>
         <span className="preview__keys">クリック・Enter・Space で文字送り、数字キーで選択</span>
       </div>
+      <div className="preview__line">
+        {line ? (
+          <>
+            <span className="preview__line-name">いまの文言: <code>{line.block}</code> {variantLabel(line.variant)}</span>
+            <div className="cell"><ReviewMark cellKey={line.key} text={line.text} /></div>
+          </>
+        ) : <span className="muted">再生中の文言を、ここで ✗（差し戻し）にできます</span>}
+      </div>
       {state.error && <p className="preview__error">{state.error}</p>}
       {hasErrors && <p className="preview__error">台本にエラーがあるので再生できません</p>}
+
+      <section className="panel">
+        <h3>確認 <ReviewCounts counts={counts} /></h3>
+        <p className="muted">文言は何も付けなければ良いものとして扱います。駄目なものだけ ✗ を付けて理由を書いてください。</p>
+        {counts.fixed > 0 && (
+          <button className="is-primary" disabled={hasErrors} onClick={() => void preview.playReview(script, queue)}
+            title="書き直された文言のあるブロックを、その文言が出る口調・騎士で順に再生する">▶ 書き直しを順に再生（{queue.length} 回）</button>
+        )}
+      </section>
 
       <section className="panel">
         <h3>変数の仮の値（ブロックの再生）</h3>
@@ -119,11 +146,18 @@ export function PreviewPanel({ sceneId, script, preview, vars, hasErrors, onVars
       </section>
 
       <section className="panel">
-        <h3>通し再生（流れごと・ゲームの初期状態から）</h3>
+        <h3>通し再生（流れごと・状況の状態から）</h3>
         {!scene && <p className="muted">流れ（src/dialogue/{sceneId}.ts）が SCENES にありません</p>}
         {scene && (
           <>
-            {Object.entries(scene.input).map(([name, type]) => (
+            <div className="field">
+              <span className="field__label">状況</span>
+              <select value={situation} onChange={(event) => onSituation(event.target.value)}>
+                {Object.entries(situationsOf(scene)).map(([id, s]) => <option key={id} value={id}>{s.label}</option>)}
+              </select>
+            </div>
+            {!start && <p className="preview__error">この状況は、ゲームの初期状態からは作れません（初期状態のまま再生します）</p>}
+            {Object.entries(scene.input as Record<string, string>).map(([name, type]) => (
               <div key={name} className="field">
                 <span className="field__label">{name}<small>{type}</small></span>
                 <ValueField type={type} value={input[name]} onChange={(value) => setInput({ ...input, [name]: value })} />

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ScriptedPlayer, formatScript, validateScript } from 'norden-dialogue'
+import { ScriptedPlayer, explorePaths, formatReview, formatScript, reviewCells, validateScript, type AnyScene, type Review } from 'norden-dialogue'
 import { CHARACTER_LIST } from '../data/character'
 import { contractPrice, debugSetGold, debugSetStanding, flagOf, hireProblem, type GameState } from '../game'
+import { createInitialState } from '../game/setup'
 import { playing } from '../game/testing'
 import { DIALOGUE_CATALOG } from './catalog'
 import hireScript from './hireMercenary.json'
@@ -14,6 +15,10 @@ const TEXTS = Object.fromEntries(Object.entries(import.meta.glob<string>('./*.js
 /** Every script (src/dialogue/<id>.json) */
 const SCRIPTS = Object.fromEntries(Object.entries(import.meta.glob<object>('./*.json', { eager: true, import: 'default' }))
   .map(([path, script]) => [path.replace(/^\.\/|\.json$/g, ''), script]))
+
+/** The reviews of the scripts' lines the editor keeps (src/dialogue/review/<id>.json), as written */
+const REVIEW_TEXTS = Object.fromEntries(Object.entries(import.meta.glob<string>('./review/*.json', { eager: true, query: '?raw', import: 'default' }))
+  .map(([path, text]) => [path.replace(/^.*\/|\.json$/g, ''), text]))
 
 const run = <K extends DialogueId>(id: K, input: DialogueInput<K>, state: GameState, picks: string[] = [], random = () => 0) => {
   const player = new ScriptedPlayer(DIALOGUE_PROVIDERS, picks)
@@ -36,6 +41,27 @@ describe('the dialogue scripts', () => {
 
     it(`${id}: is written as the editor writes it (a command a line, a line a 口調)`, () => {
       expect(TEXTS[id]).toBe(formatScript(script))
+    })
+  }
+
+  for (const [id, scene] of Object.entries(SCENES) as [string, AnyScene<GameState>][]) {
+    it(`${id}: its situations reach every block, from the state the editor starts with`, async () => {
+      const reached = new Set<string>()
+      for (const [name, situation] of Object.entries(scene.situations ?? {})) {
+        const start = situation.setup(createInitialState())
+        expect(start, `${id} ${name}`).not.toBeNull()
+        const found = await explorePaths(scene, start!.input, { state: start!.state, providers: DIALOGUE_PROVIDERS })
+        expect(found.truncated).toBe(false)
+        for (const block of found.blocks) reached.add(block)
+      }
+      expect([...reached].sort()).toEqual(Object.keys(scene.script.blocks).sort())
+    })
+  }
+
+  for (const [id, text] of Object.entries(REVIEW_TEXTS)) {
+    it(`${id}: its review is of this script, written as the editor writes it`, () => {
+      expect(Object.keys(SCRIPTS)).toContain(id)
+      expect(text).toBe(formatReview(JSON.parse(text) as Review, reviewCells(SCRIPTS[id])))
     })
   }
 

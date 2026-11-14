@@ -94,7 +94,11 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
     ctx.update((s) => hireMercenary(s, city, merc))
     await ctx.play('accept')
   }
-}, (state) => /* エディタ・デバッグコンソールで入力を省いたときの値 */ null)
+}, (state) => /* デバッグコンソールで入力を省いたときの値 */ null, {
+  // 状況（id → 名前と、渡された状態からその状況の状態と入力を作る関数。作れなければ null）
+  hire: { label: '雇える', setup: (state) => ({ state: richer(state), input: { city: 'P012', merc: '042' } }) },
+  poor: { label: '金が足りない', setup: (state) => ({ state: broke(state), input: { city: 'P012', merc: '042' } }) },
+})
 ```
 
 - `gameScene` は親の `src/dialogue/define.ts`（norden-dialogue の `defineScene` を、状態の型をゲームの `GameState` に決めて包んだもの）。2 つ目の引数が流れの入力の宣言で、エディタの通し再生とデバッグコンソールはこれを見て値を選ばせる
@@ -102,6 +106,7 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
 - `ctx.state` はシーン用の写しで、`ctx.update` で変える。シーンが終わったときに一度にゲームへ反映する。流れの中で投げられたもの（`GameRuleError` など）はシーンを打ち切り、何も反映しない
 - `ctx.choose(…, { disabled: { yes: '理由' } })` で押せない選択肢と理由を渡す（`null`・`undefined` は押せる）
 - 乱数は `ctx.random()`（ゲームでは `Math.random`、エディタでは種を決めた乱数）。シーンの中で `Math.random` は使わない
+- **状況**（5 つ目の引数）: 流れの分岐を通る場面を、名前を付けて宣言する（「雇える」「金が足りない」「断られる」）。エディタは状況ごとに経路を出し、通し再生の始まりにする。分岐を足したら、そこを通る状況も足す。すべての状況を合わせてすべてのブロックを通ること（ゲームの初期状態から作れること）を、親の `npm test` が確かめる
 - 新しいシーンは、親の `src/dialogue/index.ts` の `SCENES` に足す
 
 ## API（`src/index.ts`）
@@ -110,8 +115,10 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
 | --- | --- |
 | `validateScript(json, catalog?)` | 台本の検査（知らない命令・欠けた項目・宣言していない変数・使っていない宣言は警告）。`catalog` を渡すと騎士 ID・曲・効果音・口調（エラー）と背景（警告）も照合する |
 | `script.schema.json` | 手で書いた JSON Schema（VSCode の補完と検査）。口調の id は知らない（ゲームのテストで照合する） |
-| `defineScene(script, input, run, sample?)`・`SceneContext` | シーンの定義 |
-| `runScene(scene, input, { state, player, random?, replay?, onChoose?, tones? })` | シーンを流し、最後の状態を返す。`replay` の選択の履歴までは演出を飛ばして流し直す。`tones` は変数の騎士の口調の代わり（エディタ） |
+| `defineScene(script, input, run, sample?, situations?)`・`SceneContext` | シーンの定義 |
+| `runScene(scene, input, { state, player, random?, replay?, onChoose?, onPlay?, onLine?, tones? })` | シーンを流し、最後の状態を返す。`replay` の選択の履歴までは演出を飛ばして流し直す。`tones` は変数の騎士の口調の代わり（エディタ）。`onPlay` はブロックの再生ごと、`onLine` は文言を出すごと（ブロック・何番目のセリフか・どの文言か） |
+| `explorePaths(scene, input, { state, providers, seeds?, limit? })` | 流れを、選択肢を総当たりし乱数の種を替えて実際に走らせ、通ったブロックと選択の木（`PathNode`）と通ったブロックの集合を返す |
+| `reviewCells(script)`・`cellState(review, key, text)`・`withReview`・`formatReview` | 確認の記録。確認する文言（セリフの共通・口調別・騎士別、地の文、選択肢）の一覧、文言の今の状態（`ok`・`ng`・`fixed`）、記録の書き換えと書式 |
 | `playBlock(script, block, vars, { player, tones? })` | 1 ブロックだけ再生する（エディタのプレビュー） |
 | `DialoguePlayer`・`DialogueView` | 画面の状態と、それを描く React の部品（暗い幕・カットの中の背景と立ち絵・メッセージウィンドウ・選択肢・暗転・揺れ・光）。クリック・Enter・Space で文字送り（表示の途中なら全文を出す）、数字キーで選択。`modal`（既定）なら会話中のキーをすべて受ける |
 | `DialogueProviders` | ゲームが渡すもの: 騎士（名前・口調・シート画像・セル・顔）・都市・背景の URL・BGM・効果音 |
@@ -120,13 +127,33 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
 
 画面はイベント通知（norden-ui の `EventScreen`）と同じ組み方で、親の要素を暗い幕で覆い、中央にカット（背景と立ち絵。1680×720 の比で、真鍮の枠 `ImageFrame`）、その下にメッセージウィンドウ（名札付きの枠 `ThinFrameWithTitle`。名前は名札、顔は左、選択肢はセリフの下の `Button`）を置く。大きさは親の要素で決まる（コンテナの単位）。背景の画像もカットと同じ 1680×720 で作る。
 
+## 確認の記録（`src/dialogue/review/<id>.json`）
+
+セリフは LLM が書き、人はエディタで読んで、駄目なものだけ差し戻す（何も付けなければ良いものとして扱う）。差し戻しは台本とは別のファイルに、文言 1 つにつき 1 行で置く。
+
+```json
+{
+  "greet/1/tone:wild_berserker": { "text": ["{company}の{merc.name}様だ。", "で、俺様に何の用だ？"], "comment": "偉そうすぎる" },
+  "offer/0/tone:cool_female": { "text": "……", "comment": "値段を言っていない" }
+}
+```
+
+- キー: セリフは `<ブロック>/<そのブロックで何番目のセリフか（0 から。say・name・narrate だけを数える）>/<文言>`。文言は `text`（共通）・`tone:<口調>`・`char:<騎士 ID>`。選択肢は `choice:<名前>/<キー>`
+- 記録のある文言が差し戻し。`comment` は理由、`text` は差し戻したときの文言で、台本の文言がこれと同じ間は「差し戻し」、違えば「書き直し済み」として扱う
+- 差し戻しを直すとき: `comment` を読んで台本の文言を書き直す。記録は消さない（エディタに「書き直し済み」と前の理由が出て、人が見て「OK」を押すと消える。もう一度 ✗ なら新しい文言で差し戻しになる）
+- 台本に無くなった文言の記録は、エディタが次に書くときに落とす。書式は `formatReview`（親の `npm test` が確かめる）
+
 ## エディタ
 
 - 左: シーンの一覧（エラーの数。直して保存していないものに ●）
+- 中央の上: 経路。状況を選ぶと、その状況で流れを実際に走らせて通ったブロックと選択を木で出す（読むだけ）。押せない選択肢は理由と一緒に、乱数や状態で分かれるところはそう書いて出す。ブロック名を押すと台本のそのブロックへ飛ぶ。どの状況からも通らないブロックは警告する
+- 差し戻し: 文言ごとの ✗ で差し戻し、理由を書く（もう一度押すと取り消す）。押したときに `src/dialogue/review/<id>.json` に書く（台本の保存とは別）。差し戻しの後で書き直された文言には「↻ 書き直し済み」と前の理由が出て、「OK」で消す。シーンの一覧・経路のブロック・ブロックの見出しに、差し戻し（✗）と書き直し済み（↻）の数
 - 中央: 台本。ブロックごとに命令を 1 行ずつ並べ、話し手は顔と名前で出す（`$merc` はプレビューの変数に選んだ騎士の顔）。検査のエラー・警告を命令の下に出す。`tones` を持つ行に「◆ 口調別」、`characters` を持つ行に「◆ 騎士別」、題の下にシーンで書き分けた口調の一覧
 - 直せるもの: 題・セリフの文言（空行でページを分ける）・口調別の文言（口調の追加・削除）・話し手（騎士の名前から選ぶ）・名前だけの話し手の名前・地の文・選択肢の文言。命令やブロックの追加・削除・並べ替えは JSON を直接直す
 - 保存（Ctrl+S）: dev サーバーのプラグイン（`PUT /api/dialogue/<id>`。`editor/server/dialoguePlugin.ts`）が決まった書式で書く。差分は直した行だけ。書いたファイルは HMR でエディタにも開いているゲームにも反映される。VSCode で JSON を直してもそのまま反映される（直している途中なら「ファイルが外で変わりました」と出る）
 - 右: プレビュー
   - ブロックの再生: 変数に仮の値を選んで（騎士は一覧から、数は入力）、ブロックの ▶ で再生する。騎士の変数ごとに口調を選び直せる（騎士の口調より優先。「口調なし」で共通の文言）
-  - 通し再生: 流れごと、ゲームの初期状態（`createInitialState()`）から再生する。入力の既定はシーンの `sample`。選択肢は手で選び、終わると状態の変化（金・物資・兵・フラグ・騎士の所属・傭兵の契約）を出す。選択の履歴の「ここから選び直す」で、そこまでを同じ乱数の種で流し直す
+  - いまの文言: 再生中に出ているセリフがどの文言か（ブロックと口調）を出し、その場で ✗ を付けられる
+  - 書き直しを順に再生（書き直し済みがあるとき）: その文言のあるブロックを、その文言が出る口調・騎士で順に再生する（ブロックごと。流れは通さない）
+  - 通し再生: 流れごと、選んだ状況の状態（ゲームの初期状態 `createInitialState()` から状況の `setup` が作ったもの）から再生する。入力の既定は状況のもの。選択肢は手で選び、終わると状態の変化（金・物資・兵・フラグ・騎士の所属・傭兵の契約）を出す。選択の履歴の「ここから選び直す」で、そこまでを同じ乱数の種で流し直す
   - 背景の画像が無ければ、仮のグラデーションに背景の名前を重ねて出す

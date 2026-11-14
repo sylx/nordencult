@@ -1,10 +1,12 @@
-import { DialoguePlayer, isAborted, playBlock, type ScriptShape } from 'norden-dialogue'
-import { seededRandom } from './edit'
-import { DIALOGUE_PROVIDERS, GameRuleError, createInitialState, runDialogue, stateChanges, type DialogueId } from './game'
+import { DialoguePlayer, isAborted, playBlock, seededRandom, type PlayedLine, type ScriptShape } from 'norden-dialogue'
+import { DIALOGUE_PROVIDERS, GameRuleError, runDialogue, stateChanges, type DialogueId, type GameState } from './game'
+import type { ReviewPlay } from './reviewQueue'
 
 /** 通し再生の 1 回: 流し直しに使う */
 export interface SceneRun {
   id: DialogueId
+  /** 始まりの状態（選んだ状況のもの） */
+  state: GameState
   input: Record<string, string | number>
   seed: number
   tones: Readonly<Record<string, string>>
@@ -20,9 +22,11 @@ export interface PreviewState {
   error: string | null
   /** 最後の通し再生（流し直しに使う） */
   run: SceneRun | null
+  /** いま出ている文言（確認の印を付ける先） */
+  line: PlayedLine | null
 }
 
-const IDLE: PreviewState = { playing: null, history: [], log: [], error: null, run: null }
+const IDLE: PreviewState = { playing: null, history: [], log: [], error: null, run: null, line: null }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -51,7 +55,7 @@ export class Preview {
     await this.current?.catch(() => {})
     this.current = null
     DIALOGUE_PROVIDERS.playBgm(null)
-    this.set({ playing: null })
+    this.set({ playing: null, line: null })
   }
 
   private async start(label: string, play: () => Promise<void>) {
@@ -67,25 +71,37 @@ export class Preview {
       if (this.current === done) {
         this.current = null
         DIALOGUE_PROVIDERS.playBgm(null)
-        this.set({ playing: null })
+        this.set({ playing: null, line: null })
       }
     }
   }
 
   /** 台本の 1 ブロックだけを、変数の仮の値で */
   playBlock(script: ScriptShape, block: string, vars: Record<string, unknown>, tones: Readonly<Record<string, string>>) {
-    return this.start(`ブロック ${block}`, () => playBlock(script, block, vars, { player: this.player, tones }))
+    return this.start(`ブロック ${block}`, () => playBlock(script, block, vars, { player: this.player, tones, onLine: this.onLine }))
   }
 
-  /** 流れごと、ゲームの初期状態から。`replay` の選択までは飛ばして流し直す */
+  private onLine = (line: PlayedLine) => this.set({ line })
+
+  /** 書き直しの確認の再生: ブロックを順に、書き直された文言が出る変数と口調で */
+  playReview(script: ScriptShape, plays: readonly ReviewPlay[]) {
+    return this.start('確認', async () => {
+      for (const [i, play] of plays.entries()) {
+        this.set({ playing: `確認 ${i + 1}/${plays.length}: ${play.block}${play.label && `（${play.label}）`}`, line: null })
+        await playBlock(script, play.block, play.vars, { player: this.player, tones: play.tones, onLine: this.onLine })
+      }
+    })
+  }
+
+  /** 流れごと、状況の状態から。`replay` の選択までは飛ばして流し直す */
   playScene(run: SceneRun, replay: readonly string[] = []) {
-    const before = createInitialState()
+    const before = run.state
     const history: { choice: string; key: string }[] = []
     this.set({ run, history, log: [] })
     return this.start('通し再生', async () => {
       try {
         const after = await runDialogue(run.id, run.input as never, {
-          state: before, player: this.player, random: seededRandom(run.seed), replay, tones: run.tones,
+          state: before, player: this.player, random: seededRandom(run.seed), replay, tones: run.tones, onLine: this.onLine,
           onChoose: (choice, key) => {
             history.push({ choice, key })
             this.set({ history: [...history] })

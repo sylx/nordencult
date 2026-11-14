@@ -1,6 +1,7 @@
 import { DialogueAborted, TIMING, type ChoiceOption, type ScenePlayer, type Step } from './player'
+import { TEXT_VARIANT, charVariant, toneVariant, variantLines } from './review'
 import {
-  pagesOf, type BlockName, type ChoiceName, type Command, type OptionKey, type ParamName, type ParamType, type Script, type ScriptShape, type Vars,
+  pagesOf, type BlockName, type ChoiceName, type Command, type Lines, type OptionKey, type ParamName, type ParamType, type Script, type ScriptShape, type Vars,
 } from './script'
 import { expandText } from './text'
 import { scriptErrors, validateScript } from './validate'
@@ -28,12 +29,25 @@ export interface SceneContext<S extends ScriptShape, State> {
 
 export type SceneRun<S extends ScriptShape, State, I extends InputSpec> = (ctx: SceneContext<S, State>, input: InputOf<I>) => Promise<void>
 
+/**
+ * シーンが起こる状況の 1 つ（「初めて」「金が足りない」など）。エディタはこれごとに経路を出し、通し再生の始まりにする。
+ * `setup` は渡された状態からその状況の状態と入力を作る（作れなければ null）
+ */
+export interface Situation<State, I extends InputSpec> {
+  readonly label: string
+  readonly setup: (state: State) => { state: State; input: InputOf<I> } | null
+}
+
+export type Situations<State, I extends InputSpec> = Readonly<Record<string, Situation<State, I>>>
+
 export interface Scene<S extends ScriptShape, State, I extends InputSpec> {
   readonly script: S
   readonly input: I
   readonly run: SceneRun<S, State, I>
   /** エディタ・デバッグコンソールで入力を省いたときの値 */
   readonly sample?: (state: State) => InputOf<I> | null
+  /** 流れの分岐を通る状況（id → 状況）。エディタの経路と通し再生が使う */
+  readonly situations?: Situations<State, I>
 }
 
 /** どのシーンでも受けるときの型 */
@@ -42,9 +56,9 @@ export type AnyScene<State> = Scene<any, State, any>
 
 /** 台本（import した JSON）と入力の宣言と流れから、シーンを作る */
 export function defineScene<S extends ScriptShape, State, I extends InputSpec>(
-  script: S, input: I, run: SceneRun<S, State, I>, sample?: (state: State) => InputOf<I> | null,
+  script: S, input: I, run: SceneRun<S, State, I>, sample?: (state: State) => InputOf<I> | null, situations?: Situations<State, I>,
 ): Scene<S, State, I> {
-  return { script, input, run, sample }
+  return { script, input, run, sample, situations }
 }
 
 /** 台本の誤り（validateScript のエラー）で再生できない */
@@ -54,7 +68,12 @@ export interface PlayOptions {
   player: ScenePlayer
   /** 変数の騎士の口調の代わり（変数名 → 口調）。エディタのプレビュー用 */
   tones?: Readonly<Record<string, string>>
+  /** セリフ・地の文を出すたびに、それが台本のどの文言か（エディタの確認用） */
+  onLine?: (line: PlayedLine) => void
 }
+
+/** 再生した文言: ブロック・その中で何番目のセリフか（0 から。演出の命令は数えない）・どの文言か（review.ts の variant） */
+export interface PlayedLine { block: string; ordinal: number; variant: string }
 
 export interface RunOptions<State> extends PlayOptions {
   state: State
@@ -63,6 +82,8 @@ export interface RunOptions<State> extends PlayOptions {
   replay?: readonly string[]
   /** 選択肢を選ぶたびに（流し直しの分も） */
   onChoose?: (choice: string, key: string) => void
+  /** ブロックを再生するたびに */
+  onPlay?: (block: string) => void
 }
 
 /** 値が変数の型に合わなければその理由 */
@@ -87,14 +108,16 @@ class Performer {
   private readonly tones: Readonly<Record<string, string>>
   /** シーンの今の状態（資料に渡す） */
   private readonly stateOf: () => unknown
+  private readonly onLine?: (line: PlayedLine) => void
 
-  constructor(script: ScriptShape, { player, tones = {} }: PlayOptions, stateOf: () => unknown = () => undefined) {
+  constructor(script: ScriptShape, { player, tones = {}, onLine }: PlayOptions, stateOf: () => unknown = () => undefined) {
     const errors = scriptErrors(validateScript(script))
     if (errors.length > 0) throw new ScriptError(`台本に誤りがあります: ${errors.map((e) => `${e.path} ${e.message}`).join(' / ')}`)
     this.script = script as Script
     this.player = player
     this.tones = tones
     this.stateOf = stateOf
+    this.onLine = onLine
   }
 
   bind(vars: Readonly<Record<string, unknown>>) {
@@ -134,12 +157,21 @@ class Performer {
     })
   }
 
+  /** 命令のどの文言を言うか: 騎士別（char:<騎士 ID>）・口調別（tone:<口調>）・共通（text）。セリフでなければ undefined */
+  variant(command: Command): string | undefined {
+    if ('say' in command) {
+      const speaker = this.character(command.say)
+      if (command.characters && Object.hasOwn(command.characters, speaker)) return charVariant(speaker)
+      const tone = command.say.startsWith('$') ? this.toneOf(command.say.slice(1)) : this.player.providers.character(speaker)?.tone
+      return tone !== undefined && command.tones && Object.hasOwn(command.tones, tone) ? toneVariant(tone) : TEXT_VARIANT
+    }
+    return 'name' in command || 'narrate' in command ? TEXT_VARIANT : undefined
+  }
+
   step(command: Command): Step {
     if ('say' in command) {
       const speaker = this.character(command.say)
-      const tone = command.say.startsWith('$') ? this.toneOf(command.say.slice(1)) : this.player.providers.character(speaker)?.tone
-      const lines = command.characters && Object.hasOwn(command.characters, speaker) ? command.characters[speaker]
-        : tone !== undefined && command.tones && Object.hasOwn(command.tones, tone) ? command.tones[tone] : command.text
+      const lines = variantLines(command, this.variant(command)!) as Lines
       const name = command.name !== undefined ? this.text(command.name) : this.player.providers.character(speaker)?.name ?? speaker
       return { kind: 'message', speaker, name, pages: pagesOf(lines).map((page) => this.text(page)) }
     }
@@ -162,9 +194,14 @@ class Performer {
   async play(block: string) {
     const commands = this.script.blocks[block]
     if (!commands) throw new Error(`台本にブロックがありません: ${block}`)
+    let ordinal = 0
     for (const command of commands) {
       const step = this.step(command)
-      if (step.kind === 'message' && step.pages.length === 0) continue
+      if (step.kind === 'message') {
+        const line = { block, ordinal: ordinal++, variant: this.variant(command)! }
+        if (step.pages.length === 0) continue
+        this.onLine?.(line)
+      }
       await this.player.perform(step)
     }
   }
@@ -194,7 +231,7 @@ export async function playBlock(script: ScriptShape, block: string, vars: Readon
  * シーンを流す。終わると最後の状態を返す。流れの中で投げられたもの（ゲームの規則の違反など）はそのまま投げ、状態は返さない
  */
 export async function runScene<State, I extends InputSpec>(scene: Scene<ScriptShape, State, I>, input: InputOf<I>, options: RunOptions<State>): Promise<State> {
-  const { player, random = Math.random, onChoose } = options
+  const { player, random = Math.random, onChoose, onPlay } = options
   for (const [name, type] of Object.entries(scene.input)) {
     const problem = valueProblem(player, name, type, (input as Record<string, unknown>)[name])
     if (problem) throw new Error(problem)
@@ -209,7 +246,10 @@ export async function runScene<State, I extends InputSpec>(scene: Scene<ScriptSh
       if (running) state = change(state)
     },
     bind: (vars) => performer.bind(vars),
-    play: (block) => performer.play(block),
+    play: (block) => {
+      onPlay?.(block)
+      return performer.play(block)
+    },
     async choose(choice, { disabled } = {}) {
       const options = performer.options(choice, disabled as Record<string, string | null | undefined>)
       if (options.every((o) => o.disabled)) throw new Error(`選べる選択肢がありません: ${choice}`)

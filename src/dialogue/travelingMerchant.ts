@@ -1,4 +1,5 @@
 import { buySupplies, buySuppliesProblem, citiesOf, flagOf, setFlag } from '../game'
+import type { GameState } from '../game'
 import { gameScene } from './define'
 import script from './travelingMerchant.json'
 
@@ -42,7 +43,22 @@ export const travelingMerchantScene = gameScene(script, { city: 'city' }, async 
   } else {
     await ctx.play('declined')
   }
-}, (state) => {
+}, (state) => sample(state), {
+  first: { label: '初めて', setup: (state) => at(state, state) },
+  again: { label: '2 度目', setup: (state) => at(state, setFlag(state, 'travelingMerchant:met', 1)) },
+  grudge: {
+    label: '値切って怒らせた後',
+    setup: (state) => at(state, setFlag(setFlag(state, 'travelingMerchant:met', 1), 'travelingMerchant:offended', true)),
+  },
+})
+
+function sample(state: GameState): { city: string } | null {
   const city = state.activeFaction ? citiesOf(state, state.activeFaction)[0] : undefined
   return city ? { city } : null
-})
+}
+
+/** The situation of `state`, the merchant coming to the sample's city */
+function at(from: GameState, state: GameState) {
+  const input = sample(from)
+  return input && { state, input }
+}
