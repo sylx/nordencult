@@ -118,7 +118,16 @@ export interface MercenaryState {
   soldiers: number
   /** null: not hired */
   contract: MercenaryContract | null
+  /** What has happened between each faction and them, each once, in the order it first happened (withDealing); none: nothing yet */
+  dealings?: Readonly<Record<FactionId, readonly MercenaryDealing[]>>
 }
+
+/**
+ * What can happen between a faction and a mercenary: the faction turned down their price (declined), they turned the
+ * faction away (refused), the faction hired them (hired), their soldiers were wiped out serving it (wipedOut).
+ * The hiring scene greets the faction by them
+ */
+export type MercenaryDealing = 'declined' | 'refused' | 'hired' | 'wipedOut'
 
 export interface MercenaryContract {
   /** What they are paid each economy run, fixed by the standing when they were hired */

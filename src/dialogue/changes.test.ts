@@ -14,6 +14,7 @@ describe('stateChanges', () => {
       'フラグ travelingMerchant:met: なし → 1',
       expect.stringMatching(/^ブロック・ドゥンダリン: 所属なし（.+） → .+（.+）$/),
       'ドゥンダリン盾隊: 契約（月額 334）',
+      expect.stringMatching(/^ドゥンダリン盾隊の経緯 .+: 雇った$/),
     ])
     expect(stateChanges(before, before)).toEqual([])
   })

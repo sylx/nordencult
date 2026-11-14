@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ScriptedPlayer, explorePaths, formatReview, formatScript, reviewCells, validateScript, type AnyScene, type Review } from 'norden-dialogue'
 import { CHARACTER_LIST } from '../data/character'
-import { contractPrice, debugSetGold, debugSetStanding, flagOf, hireProblem, type GameState } from '../game'
+import { contractPrice, dealingsOf, debugSetGold, debugSetStanding, flagOf, hireProblem, withDealing, type GameState } from '../game'
 import { createInitialState } from '../game/setup'
 import { playing } from '../game/testing'
 import { DIALOGUE_CATALOG } from './catalog'
@@ -68,9 +68,9 @@ describe('the dialogue scripts', () => {
   it('hireMercenary writes the lines of every 口調 the mercenaries have', () => {
     const tones = new Set(CHARACTER_LIST.flatMap((c) => (c.mercenaryInfo && c.voiceTone ? [c.voiceTone] : [])))
     expect(tones.size).toBeGreaterThan(0)
-    const says = Object.values(hireScript.blocks).flat().filter((c) => 'tones' in c)
-    expect(says.length).toBeGreaterThan(0)
-    for (const say of says) expect(Object.keys(say.tones ?? {}).sort()).toEqual([...tones].sort())
+    const written = Object.values(hireScript.blocks).flat().flatMap((c) => ('tones' in c && c.tones ? [c.tones] : []))
+    expect(written.length).toBeGreaterThan(0)
+    for (const lines of written) expect(Object.keys(lines).sort()).toEqual([...tones].sort())
   })
 })
 
@@ -102,17 +102,37 @@ describe('hireMercenary', () => {
     ])
   })
 
-  it('changes nothing on やめておく', async () => {
+  it('changes nothing on やめておく but that the mercenary remembers it', async () => {
     const start = rich()
     const { done } = run('hireMercenary', { city: FLUEN, merc: BARREL }, start, ['no'])
-    expect(await done).toBe(start)
+    const declined = await done
+    expect({ ...declined, mercenaries: start.mercenaries }).toEqual(start)
+    expect(dealingsOf(declined, 'carta', BARREL)).toEqual(['declined'])
+  })
+
+  it('greets those met before by what happened, the gravest first, and goes on as the first time', async () => {
+    const greeting = async (...dealings: Parameters<typeof withDealing>[3][]) => {
+      const start = dealings.reduce((s, d) => withDealing(s, 'carta', BARREL, d), rich())
+      const { player, done } = run('hireMercenary', { city: FLUEN, merc: BARREL }, start, ['no'])
+      await done
+      expect(player.offered).toHaveLength(1)
+      return player.texts[1]
+    }
+    expect(await greeting()).toBe('ワシがドゥンダリン盾隊のブロック・ドゥンダリンじゃ。')
+    expect(await greeting('declined')).toBe('おお、いつぞやの。あの時は財布の紐が固かったのう。')
+    expect(await greeting('declined', 'refused')).toBe('またお主らか。一度は断ったはずじゃがのう。')
+    expect(await greeting('refused', 'hired')).toBe('おお、前の雇い主殿か。久しいのう。')
+    expect(await greeting('wipedOut', 'hired', 'declined')).toBe('……お主らか。')
   })
 
   it('is turned away by those who will not sign, before any price', async () => {
     const start = rich()
     const reach = { ...start, characters: { ...start.characters, [LANDSKNECHT]: { ...start.characters[LANDSKNECHT], roaming: FLUEN } } }
     const { player, done } = run('hireMercenary', { city: FLUEN, merc: LANDSKNECHT }, reach)
-    expect(await done).toBe(reach)
+    // Nothing changes but that they remember turning the faction away
+    const turned = await done
+    expect({ ...turned, mercenaries: reach.mercenaries }).toEqual(reach)
+    expect(dealingsOf(turned, 'carta', LANDSKNECHT)).toEqual(['refused'])
     expect(player.offered).toEqual([])
     expect(player.steps.some((s) => s.kind === 'panel')).toBe(false)
     // His own lines, over those of his 口調 (荒くれ)

@@ -10,7 +10,7 @@ import { escapeOf } from '../movement'
 import { moveOrderOf, movementOf, orderOf, transportOrderOf } from '../queries'
 import { releaseEquipment } from '../relics/equipment'
 import { wanderer } from '../roaming'
-import type { CharacterId, CharacterState, CityId, FactionId, GameState, MercenaryRenewal, MercenaryState, Movement } from '../types'
+import type { CharacterId, CharacterState, CityId, FactionId, GameState, MercenaryDealing, MercenaryRenewal, MercenaryState, Movement } from '../types'
 import { neighbours } from '../world'
 
 /**
@@ -27,6 +27,17 @@ const info = (id: CharacterId) => CHARACTER_MAP[id].mercenaryInfo!
 
 const withMercenary = (state: GameState, id: CharacterId, change: Partial<MercenaryState>): GameState =>
   ({ ...state, mercenaries: { ...state.mercenaries, [id]: { ...state.mercenaries[id], ...change } } })
+
+/** What has happened between the faction and the mercenary, in the order it first happened */
+export const dealingsOf = (state: GameState, factionId: FactionId, id: CharacterId): readonly MercenaryDealing[] =>
+  state.mercenaries[id]?.dealings?.[factionId] ?? []
+
+/** `state` with the mercenary remembering `dealing` with the faction (once: it is kept as it first happened) */
+export function withDealing(state: GameState, factionId: FactionId, id: CharacterId, dealing: MercenaryDealing): GameState {
+  const past = dealingsOf(state, factionId, id)
+  if (past.includes(dealing) || !state.mercenaries[id]) return state
+  return withMercenary(state, id, { dealings: { ...state.mercenaries[id].dealings, [factionId]: [...past, dealing] } })
+}
 
 /** Recovering (回復中): not hired and short of soldiers, off the market until they are back at full strength */
 export function isRecovering(state: GameState, id: CharacterId): boolean {
@@ -139,7 +150,7 @@ export function hireProblem(state: GameState, cityId: CityId, id: CharacterId): 
 
 /**
  * The active faction hires a mercenary, paying the 契約金 at once: they serve in the city from this turn, wherever
- * they were, and the price stays as the standing makes it now for as long as the contract lasts
+ * they were, and the price stays as the standing makes it now for as long as the contract lasts. They remember it (withDealing)
  */
 export function hireMercenary(state: GameState, cityId: CityId, id: CharacterId): GameState {
   check(hireProblem(state, cityId, id))
@@ -147,7 +158,8 @@ export function hireMercenary(state: GameState, cityId: CityId, id: CharacterId)
   const { fee, monthly } = contractPrice(state, factionId, id)
   const hired = withMercenary(state, id, { contract: { monthly, since: state.turn } })
   const characters = { ...state.characters, [id]: { cityId, factionId } }
-  return withStanding({ ...hired, characters, gold: { ...state.gold, [factionId]: state.gold[factionId] - fee } }, factionId, STANDING_HIRE)
+  const paid = withStanding({ ...hired, characters, gold: { ...state.gold, [factionId]: state.gold[factionId] - fee } }, factionId, STANDING_HIRE)
+  return withDealing(paid, factionId, id, 'hired')
 }
 
 /**

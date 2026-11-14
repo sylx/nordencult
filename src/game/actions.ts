@@ -5,7 +5,7 @@ import { successorLord, withGovernor, withoutAssignee } from './economy/domestic
 import { STANDING_WIPED_OUT } from './economy/balance'
 import { runEconomy } from './economy/runEconomy'
 import { GameRuleError } from './errors'
-import { endContract, withStanding } from './mercenaries/mercenaries'
+import { endContract, withDealing, withStanding } from './mercenaries/mercenaries'
 import { escapeOf, runMovements } from './movement'
 import { runEscapes } from './prisoners'
 import { mustChooseResearch } from './research/research'
@@ -543,7 +543,8 @@ export function resolveBattle(
   for (const [id, hp] of summonLeft) if (hp <= 0 && !lostSummons.includes(id)) lostSummons.push(id)
   resolved = removeSummons(resolved, lostSummons)
   for (const m of moves) if (m.kind === 'released') resolved = endContract(resolved, m.characterId, cityId)
-  for (const w of wipedOut) resolved = withStanding(resolved, battle[w.side].factionId!, STANDING_WIPED_OUT)
+  // The mercenaries wiped out remember whom they served
+  for (const w of wipedOut) resolved = withDealing(withStanding(resolved, battle[w.side].factionId!, STANDING_WIPED_OUT), battle[w.side].factionId!, w.knightId!, 'wipedOut')
   const lost = defender.factionId
   const destroyed = winner === 'attacker' && lost && !Object.values(cityOwners).includes(lost)
     ? destroyFaction(resolved, lost, cityId, attacker.factionId, Object.keys(state.characters).filter((id) => state.characters[id].factionId === lost))

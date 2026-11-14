@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { CHARACTER_MAP } from '../../data/character'
 import {
   addMoveOrder, addOrder, addTransportOrder, assignmentProblem, availableKnights, BALANCE, charactersIn, citiesOf, contractPrice, createInitialState,
-  decideRenewal, defaultUnitType, defenderArmy, defenseKnights, defenseProblem, dismissMercenary, dismissProblem, endFactionTurn,
+  dealingsOf, decideRenewal, defaultUnitType, defenderArmy, defenseKnights, defenseProblem, dismissMercenary, dismissProblem, endFactionTurn,
   finishEntry, formDefense, hireMercenary, hireOfferProblem, hireProblem, hiredMercenaries, invadeFromProblem, isRecovering, leadingKnight, MAX_SOLDIERS, mercenaryCityProblem, mercenaryFees, mercenaryMarket,
   mercenaryRank, mercenaryReach, moveOrderProblem, neighbours, orderProblem, prideProblem, rejoinCity, renewalPrice, renewalProblem, resolveBattle, runEconomy, runMovements, runRoaming,
   soldiersLeft, startNextBattle, successorLord, transportOrderProblem, treasuryForecast, unitTypesOf,
@@ -122,8 +122,11 @@ describe('hiring', () => {
     expect(state.characters[BARREL]).toEqual({ cityId: FLUEN, factionId: 'carta' })
     expect(charactersIn(state, FLUEN)).toContain(BARREL)
     expect(availableKnights(state, FLUEN)).toContain(BARREL)
-    expect(state.mercenaries[BARREL]).toEqual({ soldiers: MAX, contract: { monthly: 334, since: 1 } })
+    // They remember who hired them, once
+    expect(state.mercenaries[BARREL]).toEqual({ soldiers: MAX, contract: { monthly: 334, since: 1 }, dealings: { carta: ['hired'] } })
     expect(state.mercenaryStanding.carta).toBe(BALANCE.STANDING_HIRE)
+    expect(dealingsOf(hireMercenary(withGold(dismissMercenary(state, BARREL), 3000), FLUEN, BARREL), 'carta', BARREL)).toEqual(['hired'])
+    expect(dealingsOf(state, 'leonis', BARREL)).toEqual([])
   })
 
   it('hires those in the cities of enemies alike', () => {
@@ -299,7 +302,7 @@ describe('the renewal fee', () => {
 describe('dismissing', () => {
   it('lets a mercenary at full strength go at no cost, back to the market', () => {
     const state = dismissMercenary(hired(), BARREL)
-    expect(state.mercenaries[BARREL]).toEqual({ soldiers: MAX, contract: null })
+    expect(state.mercenaries[BARREL]).toEqual({ soldiers: MAX, contract: null, dealings: { carta: ['hired'] } })
     expect(state.characters[BARREL]).toEqual({ cityId: null, factionId: null, roaming: FLUEN })
     expect(state.mercenaryStanding.carta).toBe(BALANCE.STANDING_HIRE)
     expect(mercenaryMarket(state, FLUEN)).toContain(BARREL)
@@ -495,7 +498,8 @@ describe('after a battle', () => {
     const standing = marching.mercenaryStanding.carta
     const state = resolveBattle(marching, battleId(marching), 'defender', [], null, [{ side: 'attacker', knightId: BARREL, captured: false, to: FLUEN }], () => 0,
       [{ side: 'attacker', knightId: '015', soldiers: 10 }])
-    expect(state.mercenaries[BARREL]).toEqual({ soldiers: 0, contract: null })
+    // They remember whom they were wiped out serving
+    expect(state.mercenaries[BARREL]).toEqual({ soldiers: 0, contract: null, dealings: { carta: ['hired', 'wipedOut'] } })
     expect(state.characters[BARREL]).toEqual({ cityId: null, factionId: null, roaming: AMBARIA })
     expect(isRecovering(state, BARREL)).toBe(true)
     expect(state.mercenaryStanding.carta).toBe(standing + BALANCE.STANDING_WIPED_OUT)
