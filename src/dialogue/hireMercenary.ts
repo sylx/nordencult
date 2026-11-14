@@ -22,20 +22,23 @@ export const hireMercenaryScene = gameScene(script, { city: 'city', merc: 'chara
   ctx.bind({ merc, city, company: CHARACTER_MAP[merc].mercenaryInfo!.name, price: fee, monthly })
   await ctx.play('arrive')
   const past = dealingsOf(ctx.state, factionId, merc)
-  await ctx.play(GREETINGS.find(([dealing]) => past.includes(dealing))?.[1] ?? 'greet')
+  const greeting = GREETINGS.find(([dealing]) => past.includes(dealing))?.[1] ?? 'greet'
+  await ctx.play(greeting)
+  // Wiped out serving the faction, they name their price, sign and see it go grudgingly
+  const grudge = greeting === 'greetWipedOut'
   if (prideProblem(ctx.state, factionId, merc)) {
     ctx.update((s) => withDealing(s, factionId, merc, 'refused'))
     await ctx.play('refuse')
     return
   }
-  await ctx.play('offer')
+  await ctx.play(grudge ? 'offerGrudging' : 'offer')
   const pick = await ctx.choose('hire', { disabled: { yes: hireProblem(ctx.state, city, merc) } })
   if (pick === 'yes') {
     ctx.update((s) => hireMercenary(s, city, merc))
-    await ctx.play('accept')
+    await ctx.play(grudge ? 'acceptGrudging' : 'accept')
   } else {
     ctx.update((s) => withDealing(s, factionId, merc, 'declined'))
-    await ctx.play('decline')
+    await ctx.play(grudge ? 'declineGrudging' : 'decline')
   }
 }, (state) => market(state), {
   hire: {

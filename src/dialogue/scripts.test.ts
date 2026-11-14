@@ -125,6 +125,19 @@ describe('hireMercenary', () => {
     expect(await greeting('wipedOut', 'hired', 'declined')).toBe('……お主らか。')
   })
 
+  it('names the price, signs and sees it go grudgingly with those wiped out serving the faction', async () => {
+    const start = withDealing(withDealing(rich(), 'carta', BARREL, 'hired'), 'carta', BARREL, 'wipedOut')
+    const signed = run('hireMercenary', { city: FLUEN, merc: BARREL }, start, ['yes'])
+    const state = await signed.done
+    expect(state.characters[BARREL]).toEqual({ cityId: FLUEN, factionId: 'carta' })
+    expect(signed.player.texts).toContain('……ふん。傭兵が恨みで食えるなら苦労はせんわい。')
+    expect(signed.player.texts).toContain('……うむ、契約成立じゃ。働きはする。じゃが、背中までは預けんぞ。')
+    expect(signed.player.texts.join('')).not.toContain('安いもんじゃろう')
+    const gone = run('hireMercenary', { city: FLUEN, merc: BARREL }, start, ['no'])
+    await gone.done
+    expect(gone.player.texts).toContain('……ふん、そうじゃろうな。二度と顔を見せんでも構わんぞ。')
+  })
+
   it('is turned away by those who will not sign, before any price', async () => {
     const start = rich()
     const reach = { ...start, characters: { ...start.characters, [LANDSKNECHT]: { ...start.characters[LANDSKNECHT], roaming: FLUEN } } }
