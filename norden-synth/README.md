@@ -44,6 +44,8 @@ tools/sf2-extract/          SF2 → 楽器データの変換ツール (Node, Typ
   flatten.ts                  プリセット/インストゥルメントの 2 階層を平坦なリージョンに変換
   main.ts                     サンプルの連結・エンコード・検証・出力
 tools/vite-plugin-instruments.ts  楽器データを別のプロジェクトのページの instruments/ として配信する Vite プラグイン
+tools/song-export.ts        曲を音符の時刻の一覧と標準 MIDI ファイルにする (npm run export は tools/export-midi.ts)
+tools/vst-render/           書き出した曲を Windows 側の VST3 音源で鳴らして wav にする (Python, pedalboard)
 public/instruments/         生成された楽器データ (コミット対象)
 src/synth/                  シンセ本体
   types.ts                    楽器データの型 (変換ツールと共有)
@@ -376,6 +378,31 @@ bgm.dispose()                      // AudioContext を閉じる
 
 楽器データ (`public/instruments/`) は `tools/vite-plugin-instruments.ts` の `instrumentsPlugin()` で、
 ゲーム本体のページの `instruments/` として配信し、ビルドでは `dist/instruments/` に書き出す。
+
+## VST3 音源でのレンダリング
+
+曲をゲーム内シンセ以外の音源で鳴らすための道具。ゲームの実行時には使わない。
+
+```sh
+npm run export -- battle-cry --loops 2     # export/battle-cry.mid (DAW 用) と .json (レンダラ用)
+tools/vst-render/run.sh setup              # 初回だけ。Windows 側に venv を作って pedalboard を入れる
+tools/vst-render/run.sh pick violin --song export/battle-cry.json   # violin に使う音色を選ぶ
+tools/vst-render/run.sh render battle-cry --stems                   # export/battle-cry.wav
+```
+
+`npm run export` は intro の後に loop を `--loops` 回並べ、音符の時刻を再生時と同じ `TempoMap` で求める。
+MIDI は 1 パート 1 トラックで、トラック 0 にテンポ・拍子と `loopStart` / `loopEnd` のマーカーを置く
+(リタルダンドは 16 分音符ごとのテンポ変更で近似する)。`export/` と `tools/vst-render/patches/` はコミットしない。
+
+`tools/vst-render` は WSL から Windows 側の Python を呼び、[pedalboard](https://github.com/spotify/pedalboard) で
+VST3 音源を画面なしで鳴らす。楽器 id ごとの割り当ては `tools/vst-render/patches.json` (プラグイン名、音量の補正 `gain`、
+キーの読み替え `keymap`) と `tools/vst-render/patches/<楽器 id>.vststate` (選んだ音色) で決める。
+
+- Roland Cloud の音源 (SRX、XV-5080 など) はプログラムチェンジでは音色が変わらない。`pick` でプラグインの画面を開いて
+  音色を選び、プラグインの状態ごと保存する。画面を閉じると試聴用のフレーズが鳴り、気に入るまで開き直せる。
+- 音色を選んでいない楽器は、プラグインを読み込んだ直後の音色で鳴る。`requiresPatch` の楽器 (打楽器) は選ぶまで鳴らさない。
+- Roland の音源はリセットの直後に雑音を出すので、パートごとに 3 秒空回ししてから鳴らしている。
+- レンダリングは実時間の 8 倍ほどの速さ (1 パートずつ)。コーラスなどの揺らぎがあるので、結果は毎回わずかに違う。
 
 ## 既知の制限
 

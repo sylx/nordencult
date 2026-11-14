@@ -29,3 +29,8 @@ __pycache__/
 soundfonts/*.sf2
 src/songs/source_midi
 tools/analysis
+# 書き出した MIDI・JSON・wav (npm run export、tools/vst-render)
+export
+
+# pick で選んだ VST3 音源の音色 (プラグインの状態。手元の音源に依存するのでコミットしない)
+tools/vst-render/patches/

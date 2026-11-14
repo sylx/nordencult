@@ -1,0 +1,104 @@
+{
+  "pluginDir": "C:\\Program Files\\Common Files\\VST3\\Roland Cloud",
+  "instruments": {
+    "violin": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "viola": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "cello": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "contrabass": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "pizzicato-section": {
+      "plugin": "SRX STRINGS",
+      "gain": 1
+    },
+    "harp": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "timpani": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "trumpet": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "trombone": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "french-horns": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "alto-sax": {
+      "plugin": "SRX BRASS",
+      "gain": 1
+    },
+    "flute": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "piccolo": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "ahh-choir": {
+      "plugin": "JV-1080",
+      "gain": 1
+    },
+    "choral-aahhs": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1
+    },
+    "irina-brochin": {
+      "plugin": "JV-1080",
+      "gain": 1
+    },
+    "yamaha-grand-piano": {
+      "plugin": "SRX PIANO 1",
+      "gain": 1
+    },
+    "nylon-string-guitar": {
+      "plugin": "SRX WORLD",
+      "gain": 1
+    },
+    "acoustic-bass": {
+      "plugin": "SRX STUDIO",
+      "gain": 1
+    },
+    "accordian": {
+      "plugin": "SRX WORLD",
+      "gain": 1
+    },
+    "sitar": {
+      "plugin": "SRX WORLD",
+      "gain": 1
+    },
+    "steel-drums": {
+      "plugin": "SRX WORLD",
+      "gain": 1
+    },
+    "taiko-drum": {
+      "plugin": "SRX WORLD",
+      "gain": 1,
+      "requiresPatch": true
+    },
+    "orchestra-kit": {
+      "plugin": "SRX ORCHESTRA",
+      "gain": 1,
+      "requiresPatch": true,
+      "keymap": {}
+    }
+  }
+}
