@@ -24,6 +24,8 @@
       "norden-synth": ["../norden-synth/src/index.ts"],
       "norden-strategy/data": ["../norden-strategy/src/data.ts"],
       "@game/*": ["../src/*"],
+      "@norden/battle-runtime/rules": ["../norden-battle/battle-runtime/src/rules.ts"],
+      "@norden/map-runtime/*": ["../norden-battle/map-runtime/src/*.ts"],
       "react": ["./node_modules/@types/react/index.d.ts"],
       "react/*": ["./node_modules/@types/react/*"]
     }

@@ -17,6 +17,9 @@ export default defineConfig({
       { find: /^norden-synth$/, replacement: local('../norden-synth/src/index.ts') },
       { find: /^norden-strategy\/data$/, replacement: local('../norden-strategy/src/data.ts') },
       { find: /^@game\/(.+)$/, replacement: `${local('../src')}/$1` },
+      // 親の src/data・src/game が読む戦闘の決まり（three.js なし）とマップの型・関数。親の vite.config.ts と同じ
+      { find: /^@norden\/battle-runtime\/rules$/, replacement: local('../norden-battle/battle-runtime/src/rules.ts') },
+      { find: /^@norden\/map-runtime\/(.+)$/, replacement: `${local('../norden-battle/map-runtime/src')}/$1.ts` },
     ],
     dedupe: ['react', 'react-dom'],
   },
