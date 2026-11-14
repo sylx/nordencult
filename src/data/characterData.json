@@ -91,7 +91,7 @@
     "strength": 14,
     "charm": 86,
     "gender": "female",
-    "voiceTone": "tomboy_warrior",
+    "voiceTone": "bokukko_female",
     "personality": [
       "pragmatic",
       "sociable",
@@ -4368,7 +4368,7 @@
     "strength": 46,
     "charm": 58,
     "gender": "female",
-    "voiceTone": "earnest_youth",
+    "voiceTone": "bokukko_female",
     "personality": [
       "cautious",
       "stubborn",

@@ -84,8 +84,8 @@
       "row": 0
     },
     "faceRect": {
-      "x": 303.0400000000001,
-      "y": 64.95999999999998,
+      "x": 309.8666666666667,
+      "y": 58.133333333333326,
       "width": 412.8,
       "height": 412.8
     },
@@ -110,7 +110,7 @@
       "sociable",
       "enigmatic"
     ],
-    "voiceTone": "tomboy_warrior"
+    "voiceTone": "bokukko_female"
   },
   {
     "id": "004",
@@ -4703,7 +4703,7 @@
       "cityId": "P009"
     },
     "gender": "female",
-    "voiceTone": "earnest_youth",
+    "voiceTone": "bokukko_female",
     "mercenaryInfo": {
       "name": "ギーサー鋳砲団",
       "fee": 5000,
