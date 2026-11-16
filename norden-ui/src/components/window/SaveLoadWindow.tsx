@@ -36,39 +36,33 @@ export interface SaveLoadWindowProps {
   onSave: (slotId: string) => void
   onLoad: (slotId: string) => void
   onDelete: (slotId: string) => void
-  /** Writes the game as it is now out as a file; omitted: no button */
-  onExport?: () => void
-  /** Loads the game from a file the player picks, after asking (called right in the click, so a file picker can open); omitted: no button */
-  onImport?: () => void
   onClose: () => void
   className?: string
   style?: CSSProperties
 }
 
-type Pending = { action: 'save' | 'load' | 'delete'; slot: SaveSlotView } | { action: 'import' }
+type Pending = { action: 'save' | 'load' | 'delete'; slot: SaveSlotView }
 
 /**
  * The save & load menu: a modal window (SettingsWindow's frame) listing the slots. One is picked, then saved to,
  * loaded or deleted with the buttons under the list; overwriting, loading and deleting ask first.
- * The game can also be written out as a file and loaded from one (onExport, onImport).
  * The first slot in use is picked at first, or the first slot with none in use
  */
 export default function SaveLoadWindow({
-  title = 'セーブ＆ロード', slots, saveDisabledReason, usage, notice, onSave, onLoad, onDelete, onExport, onImport, onClose, className = '', style,
+  title = 'セーブ＆ロード', slots, saveDisabledReason, usage, notice, onSave, onLoad, onDelete, onClose, className = '', style,
 }: SaveLoadWindowProps) {
   const [picked, setPicked] = useState(() => (slots.find(slot => slot.save || slot.problem) ?? slots[0])?.id ?? null)
   const [pending, setPending] = useState<Pending | null>(null)
   const slot = slots.find(s => s.id === picked) ?? null
   const used = Boolean(slot && (slot.save || slot.problem))
 
-  const run = (asked: Pending) => {
+  const run = ({ action, slot }: Pending) => {
     setPending(null)
-    if (asked.action === 'import') onImport?.()
-    else if (asked.action === 'save') onSave(asked.slot.id)
-    else if (asked.action === 'load') onLoad(asked.slot.id)
-    else onDelete(asked.slot.id)
+    if (action === 'save') onSave(slot.id)
+    else if (action === 'load') onLoad(slot.id)
+    else onDelete(slot.id)
   }
-  const ask = (action: 'save' | 'load' | 'delete') => {
+  const ask = (action: Pending['action']) => {
     if (!slot) return
     // An empty slot is saved to at once
     if (action === 'save' && !used) run({ action, slot })
@@ -78,13 +72,6 @@ export default function SaveLoadWindow({
   const footer = (
     <div className="norden-save-footer">
       <span className="norden-save-usage">{usage !== undefined && `使用量 ${Math.round(usage * 100)}%`}</span>
-      {(onExport || onImport) && (
-        <span className="norden-save-files">
-          {onExport && <Button size="small" onClick={onExport}>ファイルに書き出す</Button>}
-          {onImport && <Button size="small" onClick={() => setPending({ action: 'import' })}>ファイルから読み込む</Button>}
-        </span>
-      )}
-      <span className="norden-save-spacer" />
       <Button size="small" disabled={!slot || !used} onClick={() => ask('delete')}>消す</Button>
       <Button size="small" disabled={!slot || Boolean(saveDisabledReason)} title={saveDisabledReason} onClick={() => ask('save')}>セーブ</Button>
       <Button size="small" variant="primary" disabled={!slot?.save || Boolean(slot.problem)} title={slot?.problem} onClick={() => ask('load')}>ロード</Button>
@@ -120,11 +107,10 @@ export default function SaveLoadWindow({
       {pending && (
         <div className="norden-save-confirm">
         <ConfirmDialog
-          title={pending.action === 'import' ? 'ファイルから読み込む' : pending.action === 'save' ? '上書き' : pending.action === 'load' ? 'ロード' : '消す'}
-          message={pending.action === 'import' ? 'ファイルを選んでロードします。いまの進行は失われます。よろしいですか？'
-            : pending.action === 'save' ? `${pending.slot.label} に上書きします。よろしいですか？`
-              : pending.action === 'load' ? `${pending.slot.label} をロードします。いまの進行は失われます。よろしいですか？`
-                : `${pending.slot.label} のセーブを消します。よろしいですか？`}
+          title={pending.action === 'save' ? '上書き' : pending.action === 'load' ? 'ロード' : '消す'}
+          message={pending.action === 'save' ? `${pending.slot.label} に上書きします。よろしいですか？`
+            : pending.action === 'load' ? `${pending.slot.label} をロードします。いまの進行は失われます。よろしいですか？`
+              : `${pending.slot.label} のセーブを消します。よろしいですか？`}
           onConfirm={() => run(pending)} onCancel={() => setPending(null)} />
         </div>
       )}

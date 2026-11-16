@@ -1,9 +1,9 @@
 import type { GameState } from '../game'
 
 /**
- * Saves as files: written out (a download) and read back (a file picked), for taking a game to another browser,
- * keeping a state a bug shows in, and making the fixtures of the tests. The file is the save as plain JSON
- * (exportSave); loadSave reads it, as it reads a slot
+ * Saves as files: written out (a download) and read back (a file picked), by the debug console (save export, save
+ * import), for keeping a state a bug shows in and making the fixtures of the tests. The file is the game as it is,
+ * one save as plain JSON (exportSave); loadSave reads it, as it reads a slot
  */
 export interface SaveFiles {
   /** Hands the text to the player as a file of that name */

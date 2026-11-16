@@ -79,24 +79,4 @@ describe('SaveLoadWindow', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '閉じる' }))
     expect(onClose).toHaveBeenCalled()
   })
-
-  it('writes the game out at once and loads a file only after asking', async () => {
-    const onExport = vi.fn()
-    const onImport = vi.fn()
-    const { button } = setup({ onExport, onImport })
-    await userEvent.click(button('ファイルに書き出す'))
-    expect(onExport).toHaveBeenCalledTimes(1)
-    await userEvent.click(button('ファイルから読み込む'))
-    expect(onImport).not.toHaveBeenCalled()
-    const question = screen.getByRole('dialog', { name: 'ファイルから読み込む' })
-    expect(question).toHaveTextContent('いまの進行は失われます')
-    await userEvent.click(within(question).getByRole('button', { name: 'はい' }))
-    expect(onImport).toHaveBeenCalledTimes(1)
-  })
-
-  it('has no file buttons unless told what they do', () => {
-    setup()
-    expect(screen.queryByRole('button', { name: 'ファイルに書き出す' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'ファイルから読み込む' })).toBeNull()
-  })
 })

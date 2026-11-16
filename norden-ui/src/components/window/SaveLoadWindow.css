@@ -46,10 +46,7 @@
   justify-content: flex-end;
   gap: 8px;
 }
-.norden-save-usage { color: var(--norden-text-muted); font-size: 12px; }
-/* Writing out and reading a file, to the left with the usage; the slot's buttons stay to the right */
-.norden-save-files { display: flex; flex-wrap: wrap; gap: 8px; }
-.norden-save-spacer { flex: 1; }
+.norden-save-usage { margin-right: auto; color: var(--norden-text-muted); font-size: 12px; }
 /* The question over this window (ConfirmDialog is under SettingsWindow's mask by itself) */
 .norden-save-confirm .norden-confirm-backdrop { z-index: 360; }
 

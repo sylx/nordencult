@@ -2,9 +2,7 @@ import { useContext, useState } from 'react'
 import { SaveLoadWindow, type SaveSlotView } from 'norden-ui'
 import { factionName } from '../data/faction'
 import { dateOf, GameContext } from '../game'
-import {
-  browserFiles, deleteSave, exportSave, listSaves, loadSave, MANUAL_SLOTS, readSave, SAVE_CAPACITY, saveFileName, savesSize, writeSave, type SaveEntry,
-} from '../save'
+import { deleteSave, listSaves, MANUAL_SLOTS, readSave, SAVE_CAPACITY, savesSize, writeSave, type SaveEntry } from '../save'
 import { useSaves } from '../save/saveContext'
 
 export interface GameSaveWindowProps {
@@ -35,8 +33,7 @@ function slotView(slot: string, index: number, entry: SaveEntry | undefined): Sa
 /**
  * The save & load menu of the strategy map and the title (over their scene, which is position: relative): the
  * player's slots in the storage. Loading puts the save in place of the game (GameStore.load), which takes the
- * scenes back to the strategy map. The game as it is now can be written out as a file (whoever's turn it is: a state
- * a bug shows in can be kept), and a file loaded as a slot is
+ * scenes back to the strategy map
  */
 export function GameSaveWindow({ onClose, saveDisabledReason }: GameSaveWindowProps) {
   const store = useContext(GameContext)
@@ -66,19 +63,6 @@ export function GameSaveWindow({ onClose, saveDisabledReason }: GameSaveWindowPr
       onDelete={(slot) => {
         deleteSave(storage, slot)
         refresh()
-      }}
-      onExport={() => {
-        const state = store.getState()
-        browserFiles.write(saveFileName(state), exportSave(state))
-      }}
-      onImport={() => {
-        void browserFiles.pick().then((text) => {
-          if (text === null) return
-          const result = loadSave(text)
-          if (!result.ok) return refresh(`ファイルを読み込めません。${result.problem}`)
-          onClose()
-          store.load(result.value.state)
-        })
       }}
       onClose={onClose} />
   )
