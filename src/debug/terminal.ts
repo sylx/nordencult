@@ -147,6 +147,14 @@ export class DebugTerminal {
     this.cursorRow = 0
   }
 
+  /** Lines told later than the command that caused them (DebugContext.print): above the line being typed, which stays */
+  report(lines: readonly string[], error = false) {
+    this.term.write(`${this.cursorRow > 0 ? `\x1b[${this.cursorRow}A` : ''}\r\x1b[J`)
+    this.cursorRow = 0
+    this.print(error ? lines.map((text) => `${RED}${text}${RESET}`) : lines)
+    this.renderLine()
+  }
+
   private print(lines: readonly string[]) {
     for (const line of lines) this.term.writeln(line)
   }

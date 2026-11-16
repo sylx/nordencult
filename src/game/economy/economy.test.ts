@@ -4,7 +4,7 @@ import { CHARACTER_MAP } from '../../data/character'
 import { CITY_MAP } from '../../data/city'
 import {
   addOrder, affairsBudgetProblem, affairsGain, affairsGrowth, assign, assignmentOf, assignmentProblem, BALANCE, buildingBonus, buildingLocked, cancelConstruction,
-  cityOutput, commandRank, constructionProblem, constructionTurns, endFactionTurn, GameRuleError,
+  cityEvents, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, endFactionTurn, GameRuleError,
   governorBonus, governorOf, lordChangeProblem, maxAffairsBudget, maxRecruit, MAX_MORALE, mixMorale, officerAbility, officerPower, officerTraining, recruit,
   recruitCost, recruitLeft, recruitProblem, runEconomy, setAffairsBudget, slotsOf, setOfficers, startConstruction, startNextBattle,
   tierOf, turnsToNextTier, unassign,
@@ -187,6 +187,7 @@ describe('economy run', () => {
     expect(state.cities[FLUEN].buildings).toContain('workshop')
     expect(state.cities[FLUEN].storedSupplies).toBe(stored + production - 10)
     expect(state.lastEconomy!.cities[FLUEN].events).toContainEqual({ kind: 'buildingCompleted', buildingId: 'workshop' })
+    expect(cityEvents(state, FLUEN)).toContainEqual({ turn: 3, kind: 'buildingCompleted', buildingId: 'workshop' })
     // The workshop counts from the next run
     expect(cityOutput(state, FLUEN).production).toBeGreaterThan(production)
   })
@@ -230,16 +231,17 @@ describe('economy run', () => {
   it('records each city\'s 人口・商業・生産 every turn, with the formulas the run used', () => {
     let state = assign(playing('carta'), FLUEN, '016', 'commerce')
     state = setAffairsBudget(state, FLUEN, 'commerce', 200)
-    expect(state.cityHistory[FLUEN]).toEqual([expect.objectContaining({
-      turn: 1, population: state.cities[FLUEN].population, market: cityOutput(state, FLUEN).market, log: [],
+    expect(cityRecords(state, FLUEN)).toEqual([expect.objectContaining({
+      turn: 1, population: state.cities[FLUEN].population, market: cityOutput(state, FLUEN).market,
     })])
     const next = runEconomy(state, 2, () => 0)
-    const [, record] = next.cityHistory[FLUEN]
-    expect(record).toMatchObject({
+    const [, record] = cityRecords(next, FLUEN)
+    expect(record).toEqual({
       turn: 2, population: next.cities[FLUEN].population, market: cityOutput(next, FLUEN).market,
       production: cityOutput(next, FLUEN).production, baseMarket: next.cities[FLUEN].market, baseProduction: next.cities[FLUEN].production,
     })
-    const line = (stat: string) => record.log.find((l) => l.stat === stat)!
+    // The formulas are the latest run's only (lastEconomy)
+    const line = (stat: string) => next.lastEconomy!.cities[FLUEN].log.find((l) => l.stat === stat)!
     const { spent, gain } = next.lastEconomy!.cities[FLUEN].affairs.commerce!
     expect(line('baseMarket')).toMatchObject({ before: state.cities[FLUEN].market, after: state.cities[FLUEN].market + gain })
     expect(line('baseMarket').formula).toContain(`金 ${spent}`)
@@ -249,7 +251,7 @@ describe('economy run', () => {
     expect(population).toMatchObject({ before: state.cities[FLUEN].population, after: next.cities[FLUEN].population })
     expect(population.formula).toMatch(new RegExp(`= ${(population.after - population.before).toLocaleString('ja-JP')}$`))
     expect(line('market')).toMatchObject({ before: cityOutput(state, FLUEN).market, after: cityOutput(next, FLUEN).market })
-    expect(runEconomy(next, 3).cityHistory[FLUEN].map((r) => r.turn)).toEqual([1, 2, 3])
+    expect(cityRecords(runEconomy(next, 3), FLUEN).map((r) => r.turn)).toEqual([1, 2, 3])
   })
 
   it('spends what is left of a budget at most, and nothing without officers or budget', () => {
@@ -316,6 +318,7 @@ describe('economy run', () => {
     const next = runEconomy(withCity(state, FLUEN, { population: tier3 - 1 }), 2)
     expect(next.cities[FLUEN].population).toBe(tier3 - 1 + cityOutput(withCity(state, FLUEN, { population: tier3 - 1 }), FLUEN).growth)
     expect(next.lastEconomy!.cities[FLUEN].events).toContainEqual({ kind: 'tierUp', tier: 3 })
+    expect(cityEvents(next, FLUEN)).toContainEqual(expect.objectContaining({ kind: 'tierUp', tier: 3 }))
     expect(next.lastEconomy!.cities[FLUEN].after.tier).toBe(3)
     expect(cityOutput(next, FLUEN).slots).toBe(BALANCE.TIER_SLOTS[3])
   })

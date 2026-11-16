@@ -6,6 +6,7 @@ import {
 } from 'norden-ui'
 import { MapView, type CityHighlight, type FocusInset, type RoadHighlight, type StrategyMap } from 'norden-strategy'
 import { playSe } from '../../audio/se'
+import { GameSaveWindow } from '../../components/GameSaveWindow'
 import { GameSettingsWindow } from '../../components/GameSettingsWindow'
 import { FACTION_MAP, factionColor, factionName } from '../../data/faction'
 import { INDIRECT_UNIT_TYPES } from '../../data/unitTypes'
@@ -120,8 +121,8 @@ export default function StrategyScene() {
   const [map, setMap] = useState<StrategyMap | null>(null)
   // The map takes a moment to generate; the UI, cut-ins and turns wait for it
   const ready = map !== null
-  // Coming back from a battle, the camera starts over its city
-  const [returnCity] = useState(() => game.lastBattle?.battle.cityId)
+  // Coming back from a battle (the progress phase goes on), the camera starts over its city; not when a game is gone on with later
+  const [returnCity] = useState(() => (game.phase === 'march' ? game.lastBattle?.battle.cityId : undefined))
   // The faction the screens are about: the one playing (when the player plays more than one), or the player's
   const faction = viewFaction(game)
   const nav = useScreenStack<StrategyScreens>(
@@ -151,6 +152,7 @@ export default function StrategyScene() {
   // Where the player put the windows (and the 行動予約 list folded down to its title): they stay across the screens and plays
   const { layout, updateLayout, resetLayout } = useStrategyLayout()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [saveOpen, setSaveOpen] = useState(false)
   // The right edge (px) of the city window on the left of the map: it can be dragged or resized
   const [cityWindowRight, setCityWindowRight] = useState(0)
 
@@ -544,7 +546,7 @@ export default function StrategyScene() {
               onOpenResearch={playerTurn ? () => nav.push('tech', { cityId }) : undefined}
               onEndTurn={endTurn} endTurnDisabled={!playerTurn || Boolean(endFactionTurnProblem(game))}
               endTurnReason={playerTurn ? endFactionTurnProblem(game) ?? undefined : undefined}
-              onOpenSettings={() => setSettingsOpen(true)}>
+              onOpenSettings={() => setSettingsOpen(true)} onOpenSave={() => setSaveOpen(true)}>
               <OrderList game={game} onCancel={(id) => update((s) => cancelOrder(s, id))}
                 onCancelMove={(id) => update((s) => cancelMoveOrder(s, id))}
                 onCancelTransport={(id) => update((s) => cancelTransportOrder(s, id))} onSelectCity={switchCity}
@@ -712,6 +714,9 @@ export default function StrategyScene() {
       )}
       {settingsOpen && (
         <GameSettingsWindow player={factionView(faction)} onResetLayout={resetLayout} onClose={() => setSettingsOpen(false)} />
+      )}
+      {saveOpen && (
+        <GameSaveWindow saveDisabledReason={playerTurn ? undefined : 'セーブできるのは自分のターンの間だけです'} onClose={() => setSaveOpen(false)} />
       )}
       <CutInLayer cutIn={cutIn} />
     </div>

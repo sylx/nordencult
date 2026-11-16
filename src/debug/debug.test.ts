@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createGameStore, createInitialState, isMercenary, prisonersIn, researchOf, startConstruction, wanderer, type GameStore } from '../game'
+import { addOrder, createGameStore, createInitialState, endFactionTurn, isMercenary, prisonersIn, researchOf, startConstruction, startNextBattle, wanderer, type GameStore } from '../game'
 import { playing } from '../game/testing'
+import { memoryStorage } from '../save'
 import { setDialogueStarter } from '../scenes/playDialogue'
 import { DEBUG_COMMANDS, type DebugContext } from './commands'
 import { LineEditor } from './lineEditor'
@@ -145,8 +146,11 @@ describe('commands', () => {
   function setup() {
     const store: GameStore = createGameStore(createInitialState(['carta']))
     const navigator = { current: { id: 'strategy', params: undefined }, goTo: vi.fn() } as const
-    const context: DebugContext = { store, navigator: () => navigator, clear: vi.fn(), close: vi.fn() }
-    return { store, navigator, context, run: (line: string) => execute(DEBUG_COMMANDS, line, context) }
+    const storage = memoryStorage()
+    const files = { write: vi.fn<(name: string, text: string) => void>(), pick: vi.fn<() => Promise<string | null>>() }
+    const print = vi.fn<(lines: readonly string[], error?: boolean) => void>()
+    const context: DebugContext = { store, storage, files, print, navigator: () => navigator, clear: vi.fn(), close: vi.fn() }
+    return { store, navigator, context, storage, files, print, run: (line: string) => execute(DEBUG_COMMANDS, line, context) }
   }
 
   it('adds and sets gold, of the viewed faction unless told', () => {
@@ -291,6 +295,75 @@ describe('commands', () => {
     run('turn end')
     expect(store.getState().activeFaction).not.toBe(first)
     expect(() => run('battle win attacker')).toThrow('進行中の戦闘はありません')
+  })
+
+  it('shows the chronicle: a city\'s numbers and formulas, the battles and a knight\'s', () => {
+    const { store, run } = setup()
+    expect(run('city log P012').join('\n')).toContain('数式はまだありません')
+    expect(run('city history P012')).toHaveLength(2)
+    expect(run('battle list')).toEqual(['戦闘の記録はありません'])
+    expect(run('knight battles 016').join('\n')).toContain('参戦の記録はありません')
+    // カルタ書院 invades アンバリア from フルーエン and wins
+    store.update(() => {
+      let state = addOrder(playing('carta'), { factionId: 'carta', from: 'P012', to: 'P004', commander: '015', knights: ['015', '016'] })
+      while (state.phase === 'strategy') state = endFactionTurn(state)
+      return startNextBattle(state)
+    })
+    const id = store.getState().march!.current!.id
+    run('battle win attacker')
+    expect(run('battle list').join('\n')).toContain('攻撃側（占領）')
+    expect(run(`battle list ${id}`).join('\n')).toContain('攻撃側（軍団長）')
+    expect(run('knight battles 016').join('\n')).toMatch(/アンバリア.*攻撃側.*勝ち.*残った/)
+    expect(run('city history P004').join('\n')).toContain('カルタ書院が占領（レオニス帝国から）')
+    // The economy run starting turn 2 leaves its formulas
+    store.update((s) => { while (s.turn === 1) s = s.phase === 'strategy' ? endFactionTurn(s) : startNextBattle(s); return s })
+    expect(run('city log P012').join('\n')).toContain('第2ターン')
+    expect(run('city history P012')).toHaveLength(3)
+  })
+
+  it('writes, lists, loads and deletes a save, and starts a new game', () => {
+    const { store, run } = setup()
+    expect(run('save list')[0]).toBe('セーブはありません')
+    run('gold set 4321')
+    expect(run('save write slot-03')[0]).toContain('slot-03 に保存した')
+    expect(run('save list').join('\n')).toMatch(/slot-03\s+1\s+1\s/)
+    run('gold set 5')
+    expect(run('save load slot-03')).toEqual(['slot-03 を読み込んだ（第1ターン）'])
+    expect(store.getState().gold.carta).toBe(4321)
+    expect(store.getEpoch()).toBe(1)
+    expect(() => run('save load slot-04')).toThrow('slot-04 にセーブはありません')
+    run('save delete slot-03')
+    expect(run('save list')[0]).toBe('セーブはありません')
+    expect(run('save size').length).toBeGreaterThan(4)
+    run('game new leonis')
+    expect(store.getState().playerFactions).toEqual(['leonis'])
+    expect(store.getState().gold.carta).not.toBe(4321)
+    expect(store.getEpoch()).toBe(2)
+  })
+
+  it('writes the game out as a file, and loads one picked: the same state, or told why not', async () => {
+    const { store, run, files, print } = setup()
+    run('gold set 4321')
+    expect(run('save export')[0]).toMatch(/^nordencult-t001-\d{8}-\d{4}\.json に書き出した$/)
+    const [name, text] = files.write.mock.calls[0]
+    expect(name).toMatch(/\.json$/)
+    expect(JSON.parse(text)).toMatchObject({ format: 'nordencult-save', meta: { turn: 1 }, state: { gold: { carta: 4321 } } })
+    const saved = store.getState()
+
+    run('gold set 5')
+    files.pick.mockResolvedValueOnce(text)
+    expect(run('save import')).toEqual(['ファイルを選ぶと読み込む'])
+    await vi.waitFor(() => expect(print).toHaveBeenCalledWith(['ファイルを読み込んだ（第1ターン）']))
+    expect(store.getState()).toEqual(saved)
+    expect(store.getEpoch()).toBe(1)
+
+    files.pick.mockResolvedValueOnce('nonsense')
+    run('save import')
+    await vi.waitFor(() => expect(print).toHaveBeenCalledWith([expect.stringContaining('ファイルを読み込めません')], true))
+    files.pick.mockResolvedValueOnce(null)
+    run('save import')
+    await vi.waitFor(() => expect(print).toHaveBeenCalledWith(['ファイルは選ばれなかった']))
+    expect(store.getEpoch()).toBe(1)
   })
 
   it('goes to a scene', () => {

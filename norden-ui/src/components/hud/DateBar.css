@@ -152,6 +152,8 @@
 .norden-date-bar-settings:disabled { color: var(--norden-text-faint); opacity: 0.45; cursor: default; }
 .norden-date-bar-settings:focus-visible { outline: 2px solid #f4d987; outline-offset: -4px; }
 .norden-date-bar-settings :is(img, svg) { width: 22px; height: 22px; object-fit: contain; }
+/* The floppy disk sits close to the gear on its right */
+.norden-date-bar-save { margin-right: -6px; }
 
 @media (max-width: 700px) {
   .norden-date-bar {

@@ -23,7 +23,7 @@ import { CITY_MAP } from '../../data/city'
 import { mercenaryProfile, UNIT_IMAGES } from './mercenaryProfile'
 import { UNIT_TYPE_MAP, UNIT_TYPES } from '../../data/unitTypes'
 import {
-  assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
+  assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
   availableTechs, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
   MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
@@ -359,9 +359,11 @@ export function cityView(game: GameState, id: string): CityView {
     tags: city.tags,
     knights: knights.map((knight) => knightView(game, knight)),
     prisoners: prisonersIn(game, id).map((prisoner) => knightView(game, prisoner)),
-    history: (game.cityHistory[id] ?? []).map(({ turn, population, market, production, log }) => ({
+    // The formulas are kept for the latest economy run only
+    history: cityRecords(game, id).map(({ turn, population, market, production }) => ({
       turn, population, market, production,
-      log: log.map(({ stat, ...line }) => ({ ...line, label: CITY_LOG_LABELS[stat] })),
+      log: (game.lastEconomy?.turn === turn ? game.lastEconomy.cities[id]?.log ?? [] : [])
+        .map(({ stat, ...line }) => ({ ...line, label: CITY_LOG_LABELS[stat] })),
     })),
   }
 }

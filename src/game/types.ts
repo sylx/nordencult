@@ -42,8 +42,12 @@ export interface GameState {
   mercenaryStanding: Readonly<Record<FactionId, number>>
   /** What the latest economy run (at the start of the turn) did, for showing the cities grow; null on turn 1 */
   lastEconomy: EconomyReport | null
-  /** Each city's numbers at the start of every turn so far (oldest first), with how the economy run got there */
-  cityHistory: Readonly<Record<CityId, readonly CityRecord[]>>
+  /**
+   * 記録: what has happened so far, only ever added to (each city's numbers turn by turn, the battles fought). The
+   * rules never read it (the screens and the debug console do), so the game goes on right with it missing or cut short.
+   * The only part of the state that keeps growing: a save writes it apart, compressed
+   */
+  chronicle: Chronicle
   /** Invasions ordered this turn, in the order they were made */
   orders: readonly InvasionOrder[]
   /** Moves ordered this turn, in the order they were made; they set out in the progress phase */
@@ -292,20 +296,88 @@ export interface CityEconomy {
   affairs: Partial<Record<OfficerRole, AffairsResult>>
   /** Buildings completed, the city growing a tier */
   events: readonly EconomyEvent[]
+  /** How the run changed the city's numbers, with the formulas (for checking the rules: the latest run's only are kept) */
+  log: readonly CityLogLine[]
 }
 
-/** A city's numbers at the start of a turn, for following its growth turn by turn */
+export interface Chronicle {
+  cities: Readonly<Record<CityId, CityChronicle>>
+  /** One for each battle resolved, in the order they were */
+  battles: readonly BattleRecord[]
+}
+
+/**
+ * A city's numbers at the start of each turn, for following its growth: the i-th of each list is turn i + 1's
+ * (the economy run starting a turn adds one to each), and what happened to the city
+ */
+export interface CityChronicle {
+  population: readonly number[]
+  /** Effective 商業・生産 (with the governor's, the buildings' and the technologies' bonuses) */
+  market: readonly number[]
+  production: readonly number[]
+  /** Base 商業・生産 */
+  baseMarket: readonly number[]
+  baseProduction: readonly number[]
+  /** Oldest first */
+  events: readonly CityChronicleEvent[]
+}
+
+/** A building completed, the city growing a tier, the city taken in a battle (`from` null: it was neutral) */
+export type CityChronicleEvent =
+  | { turn: number; kind: 'buildingCompleted'; buildingId: string }
+  | { turn: number; kind: 'tierUp'; tier: CityTier }
+  | { turn: number; kind: 'captured'; from: FactionId | null; by: FactionId }
+
+/** A city's numbers at the start of a turn, read from its chronicle (cityRecords) */
 export interface CityRecord {
   turn: number
   population: number
-  /** Effective 商業・生産 (with the governor's and the buildings' bonuses) */
   market: number
   production: number
-  /** Base 商業・生産 */
   baseMarket: number
   baseProduction: number
-  /** How the economy run at the start of the turn changed them (empty for turn 1) */
-  log: readonly CityLogLine[]
+}
+
+/** A battle resolved (resolveBattle), kept for good: what a knight's battles are read from (battlesOf) */
+export interface BattleRecord {
+  /** The battle's id */
+  id: string
+  turn: number
+  cityId: CityId
+  attacker: FactionId
+  /** null: a neutral city */
+  defender: FactionId | null
+  winner: BattleWinner
+  /** null: decided without fighting it out (the debug buttons) */
+  reason: BattleEndReason | null
+  cityCaptured: boolean
+  /** Both sides' units as the battle started, the attacker's first */
+  units: readonly BattleRecordUnit[]
+  /** Knights captured in a city taken without a battle (they led no unit); none when omitted */
+  captives?: readonly CharacterId[]
+}
+
+/**
+ * retreated: left the battlefield retreating (or captured trying), wipedOut: wiped out,
+ * survived: on the battlefield when the battle was decided
+ */
+export type BattleFate = 'survived' | 'retreated' | 'wipedOut'
+
+export interface BattleRecordUnit {
+  side: BattleSide
+  /** null: led indirectly by the commander (or by nobody) */
+  knightId: CharacterId | null
+  /** A summoned unit's name then (it may be gone since) */
+  name?: string
+  /** The knight led the side */
+  commander?: true
+  unitType: UnitTypeId
+  /** Its soldiers as the battle started, and as it left the battle (0 wiped out) */
+  soldiers: number
+  left: number
+  fate: BattleFate
+  /** The knight was taken prisoner (by the side that won) */
+  captured?: true
 }
 
 /** base*: the base values the officers raise; market・production: the effective values */

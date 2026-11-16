@@ -8,10 +8,13 @@ import { TECH_LIST, TECH_MAP } from '../data/techs'
 import { UNIT_TYPE_MAP } from '../data/unitTypes'
 import { SCENES, isDialogueId, type DialogueId } from '../dialogue'
 import {
-  awayReason, characterOf, charactersIn, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
+  awayReason, createInitialState, battlesOf, characterOf, charactersIn, cityEvents, cityRecords, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
   debugSetMercenarySoldiers, debugSetStanding, endFactionTurn, setFlag, factionPower, governorOf, isMercenary, isPlayerFaction, isRecovering, mercenaryAt, movementOf, ownerOf, prisonerMovementOf, prisonersIn, relicsOf, researchOf, researchOutput, resolveBattle, turnOrder, unitTypesOf, viewFaction,
-  type BattleWinner, type CityConstruction, type CityId, type DebugCityField, type FactionId, type GameState, type GameStore, type RelicItem,
+  type BattleFate, type BattleSide, type BattleWinner, type CityChronicleEvent, type CityConstruction, type CityLogStat, type CityId, type DebugCityField, type FactionId, type GameState, type GameStore, type RelicItem,
 } from '../game'
+import {
+  deleteSave, exportSave, listSaves, loadSave, MANUAL_SLOTS, pack, readSave, SAVE_CAPACITY, saveFileName, savesSize, writeSave, type SaveFiles, type SaveStorage,
+} from '../save'
 import { playDialogue } from '../scenes/playDialogue'
 import type { SceneNavigator } from '../scenes/types'
 import { DebugError, helpLines, type DebugArg, type DebugCandidate, type DebugCommand } from './shell'
@@ -20,6 +23,12 @@ import { table } from './text'
 /** What the commands work on. The navigator is a getter: it changes with the scene */
 export interface DebugContext {
   store: GameStore
+  /** Where the saves are kept */
+  storage: SaveStorage
+  /** Saves written out as files and read back */
+  files: SaveFiles
+  /** Tells something later than the command that caused it (a file picked): `error` in the colour of a problem */
+  print: (lines: readonly string[], error?: boolean) => void
   navigator: () => SceneNavigator
   clear: () => void
   close: () => void
@@ -54,6 +63,8 @@ const summonArg: Arg = {
   name: 'summon',
   candidates: ({ store }) => Object.entries(store.getState().summons).map(([id, summon]) => ({ value: id, label: summon.name })),
 }
+/** One of the player's save slots */
+const slotIdArg: Arg = { name: 'slot', candidates: () => MANUAL_SLOTS.map((value) => ({ value })) }
 const techArg: Arg = { name: 'tech', candidates: () => TECH_LIST.map((t) => ({ value: t.id, label: t.name })) }
 
 const words = (...values: readonly string[]) => (): DebugCandidate[] => values.map((value) => ({ value }))
@@ -165,6 +176,24 @@ const CITY_FIELDS: Readonly<Record<string, { field: DebugCityField; label: strin
   supplies: { field: 'storedSupplies', label: '物資' },
   troops: { field: 'troops', label: '兵' },
   morale: { field: 'troopMorale', label: '練度' },
+}
+
+const CITY_LOG_STAT_LABELS: Readonly<Record<CityLogStat, string>> = {
+  population: '人口', baseMarket: '商業（基礎）', baseProduction: '生産（基礎）', market: '商業', production: '生産',
+}
+const SIDE_LABELS: Readonly<Record<BattleSide, string>> = { attacker: '攻撃側', defender: '防衛側' }
+const FATE_LABELS: Readonly<Record<BattleFate, string>> = { survived: '残った', retreated: '退却', wipedOut: '壊滅' }
+
+/** 灰歴312年4月 */
+function dateLabel(turn: number): string {
+  const { year, month } = dateOf(turn)
+  return `${year}年${month}月`
+}
+
+function cityEventLabel(event: CityChronicleEvent): string {
+  if (event.kind === 'buildingCompleted') return `${BUILDING_MAP[event.buildingId]?.name ?? event.buildingId}が完成`
+  if (event.kind === 'tierUp') return `格上げ（${event.tier}）`
+  return `${factionName(event.by)}が占領${event.from ? `（${factionName(event.from)}から）` : ''}`
 }
 
 function cityRow(state: GameState, id: CityId): string[] {
@@ -416,6 +445,34 @@ export const DEBUG_COMMANDS: readonly Command[] = [
         },
       },
       {
+        name: 'log', summary: '直近のターンの経済の処理の数式', args: [cityArg],
+        run: ([id], { store }) => {
+          const economy = store.getState().lastEconomy
+          const log = economy?.cities[id]?.log ?? []
+          if (!economy || log.length === 0) return `${cityLabel(id)} の数式はまだありません（経済の処理は 2 ターン目から）`
+          return [
+            `${cityLabel(id)} 第${economy.turn}ターン`,
+            ...table(log.map((line) => [CITY_LOG_STAT_LABELS[line.stat], `${line.before} → ${line.after}`, line.formula])),
+          ]
+        },
+      },
+      {
+        name: 'history', summary: '都市の記録（ターンごとの人口・商業・生産と、施設の完成・格上げ・占領）', args: [cityArg],
+        run: ([id], { store }) => {
+          const state = store.getState()
+          const events = cityEvents(state, id)
+          return [
+            ...table([
+              ['ターン', '年月', '人口', '商業', '生産', '商業（基礎）', '生産（基礎）', '出来事'],
+              ...cityRecords(state, id).map((r) => [
+                `${r.turn}`, dateLabel(r.turn), `${r.population}`, `${r.market}`, `${r.production}`, `${r.baseMarket}`, `${r.baseProduction}`,
+                events.filter((e) => e.turn === r.turn).map(cityEventLabel).join('、'),
+              ]),
+            ]),
+          ]
+        },
+      },
+      {
         name: 'fill', summary: '建設・修復・生産に必要な物資を全部入れる（中断も解く。次のターンの初めに完成）', args: [cityArg],
         run: ([id], { store }) => {
           if (!store.getState().cities[id]?.construction) throw new DebugError(`${cityLabel(id)} は何も建設していません`)
@@ -461,6 +518,26 @@ export const DEBUG_COMMANDS: readonly Command[] = [
             ['能力', `政治${knight.politics} 知力${knight.intelligence} 統率${knight.leadership} 武力${knight.strength} 魅力${knight.charm}`],
             ['兵種', unitTypesOf(state, id).map((type) => UNIT_TYPE_MAP[type]?.name ?? type).join('・')],
             ['装備', isMercenary(id) ? '（傭兵は装備できない）' : equipmentLabel(state, id)],
+          ])
+        },
+      },
+      {
+        name: 'battles', summary: '騎士（召喚ユニット）の参戦履歴', args: [{ ...knightArg, open: true }],
+        run: ([id], { store }) => {
+          const state = store.getState()
+          const fought = battlesOf(state, id)
+          if (fought.length === 0) return `${characterOf(state, id)?.name ?? id} の参戦の記録はありません`
+          return table([
+            ['ターン', '年月', '都市', '側', '勝敗', '兵種', '兵', '結末'],
+            ...fought.map(({ battle, unit }) => {
+              const side = unit?.side ?? 'defender'
+              return [
+                `${battle.turn}`, dateLabel(battle.turn), cityLabel(battle.cityId), `${SIDE_LABELS[side]}${unit?.commander ? '（軍団長）' : ''}`,
+                battle.winner === side ? '勝ち' : '負け',
+                unit ? UNIT_TYPE_MAP[unit.unitType]?.name ?? unit.unitType : '—', unit ? `${unit.soldiers} → ${unit.left}` : '—',
+                unit ? `${FATE_LABELS[unit.fate]}${unit.captured ? '・捕縛' : ''}` : '戦闘なしで捕縛',
+              ]
+            }),
           ])
         },
       },
@@ -587,8 +664,40 @@ export const DEBUG_COMMANDS: readonly Command[] = [
     ],
   },
   {
-    name: 'battle', summary: '戦闘を決着させる',
+    name: 'battle', summary: '戦闘を決着させる・記録を見る',
     subcommands: [
+      {
+        name: 'list', summary: '戦闘の記録（id を付けるとその戦闘の部隊）',
+        args: [{ name: 'battle', optional: true, candidates: ({ store }) => store.getState().chronicle.battles.map((b) => ({ value: b.id, label: `${cityLabel(b.cityId)} 第${b.turn}ターン` })) }],
+        run: ([id], { store }) => {
+          const state = store.getState()
+          const { battles } = state.chronicle
+          if (battles.length === 0) return '戦闘の記録はありません'
+          if (!id) {
+            return table([
+              ['id', 'ターン', '年月', '都市', '攻撃側', '防衛側', '勝ち', '決まり方', '部隊'],
+              ...battles.map((b) => [
+                b.id, `${b.turn}`, dateLabel(b.turn), cityLabel(b.cityId), factionName(b.attacker), b.defender ? factionName(b.defender) : '中立',
+                `${SIDE_LABELS[b.winner]}${b.cityCaptured ? '（占領）' : ''}`, b.reason ?? '—',
+                `${b.units.filter((u) => u.side === 'attacker').length} 対 ${b.units.filter((u) => u.side === 'defender').length}`,
+              ]),
+            ])
+          }
+          const battle = battles.find((b) => b.id === id)
+          if (!battle) throw new DebugError(`戦闘 ${id} の記録はありません`)
+          return [
+            ...table([
+              ['側', '騎士', '兵種', '兵', '結末'],
+              ...battle.units.map((u) => [
+                `${SIDE_LABELS[u.side]}${u.commander ? '（軍団長）' : ''}`,
+                u.knightId === null ? '（間接）' : u.name ?? characterOf(state, u.knightId)?.name ?? u.knightId,
+                UNIT_TYPE_MAP[u.unitType]?.name ?? u.unitType, `${u.soldiers} → ${u.left}`, `${FATE_LABELS[u.fate]}${u.captured ? '・捕縛' : ''}`,
+              ]),
+            ]),
+            ...(battle.captives ? [`戦闘なしで捕縛: ${knightNames(battle.captives)}`] : []),
+          ]
+        },
+      },
       {
         name: 'win', summary: '勝った側を決めて結果へ（退却・殲滅は無かったものとする）',
         args: [{ name: 'side', candidates: words('attacker', 'defender') }],
@@ -671,6 +780,105 @@ export const DEBUG_COMMANDS: readonly Command[] = [
             setBgmReverb(state === 'on')
           }
           return `BGM のリバーブ: ${bgmReverb() ? 'on' : 'off'}（曲: ${currentBgm() ?? 'なし'}）`
+        },
+      },
+    ],
+  },
+  {
+    name: 'save', summary: 'セーブを見る・書く・読み込む、ファイルに書き出す・ファイルから読み込む',
+    subcommands: [
+      {
+        name: 'list', summary: 'セーブの一覧と使用量',
+        run: (_, { storage }) => {
+          const saves = listSaves(storage)
+          const used = savesSize(storage)
+          return [
+            ...(saves.length === 0 ? ['セーブはありません'] : table([
+              ['スロット', '版', 'ターン', '年月', '勢力', '文字数', '保存した日時'],
+              ...saves.map(({ slot, size, meta, problem }) => (meta
+                ? [slot, `${meta.version}`, `${meta.turn}`, dateLabel(meta.turn), meta.playerFactions.map((id) => factionName(id)).join('・'), `${size}`, meta.savedAt]
+                : [slot, '—', '—', '—', problem ?? '読めません', `${size}`, '—'])),
+            ])),
+            `使用量: ${used.toLocaleString()} 文字（オートセーブを含む。目安の上限 ${SAVE_CAPACITY.toLocaleString()} の ${(used / SAVE_CAPACITY * 100).toFixed(1)}%）`,
+          ]
+        },
+      },
+      {
+        name: 'write', summary: 'いまの状態をスロットに書く（手番の条件なし）', args: [slotIdArg],
+        run: ([slot], { store, storage }) => {
+          const result = writeSave(storage, slot, store.getState())
+          if (!result.ok) throw new DebugError(result.problem)
+          return `${slot} に保存した（${result.value.size.toLocaleString()} 文字）`
+        },
+      },
+      {
+        name: 'load', summary: 'スロットを読み込む（いまの進行は失われる）', args: [slotIdArg],
+        run: ([slot], { store, storage }) => {
+          const result = readSave(storage, slot)
+          if (!result.ok) throw new DebugError(result.problem)
+          store.load(result.value.state)
+          return `${slot} を読み込んだ（第${result.value.state.turn}ターン）`
+        },
+      },
+      {
+        name: 'delete', summary: 'スロットのセーブを消す', args: [slotIdArg],
+        run: ([slot], { storage }) => {
+          deleteSave(storage, slot)
+          return `${slot} を消した`
+        },
+      },
+      {
+        name: 'export', summary: 'いまの状態をファイルに書き出す（圧縮しない JSON。テスト用のセーブにもなる）',
+        run: (_, { store, files }) => {
+          const state = store.getState()
+          const name = saveFileName(state)
+          files.write(name, exportSave(state))
+          return `${name} に書き出した`
+        },
+      },
+      {
+        name: 'import', summary: 'ファイルから読み込む（いまの進行は失われる）',
+        run: (_, { store, files, print }) => {
+          void files.pick().then((text) => {
+            if (text === null) return print(['ファイルは選ばれなかった'])
+            const result = loadSave(text)
+            if (!result.ok) return print([`ファイルを読み込めません。${result.problem}`], true)
+            store.load(result.value.state)
+            print([`ファイルを読み込んだ（第${result.value.state.turn}ターン）`])
+          })
+          return 'ファイルを選ぶと読み込む'
+        },
+      },
+      {
+        name: 'size', summary: 'いまの状態の大きさ（そのまま・圧縮して）と、フィールドごとの内訳',
+        run: (_, { store }) => {
+          const state = store.getState()
+          const row = (label: string, value: unknown) => {
+            const json = JSON.stringify(value) ?? ''
+            return [label, json.length.toLocaleString(), pack(json).length.toLocaleString()]
+          }
+          const { chronicle, ...core } = state
+          const fields = Object.entries(state).map(([key, value]) => row(key, value)).sort((a, b) => Number(b[1].replaceAll(',', '')) - Number(a[1].replaceAll(',', '')))
+          return table([
+            ['', 'そのまま', '圧縮して'],
+            row('全体', state), row('いまの状態（記録の他）', core), row('記録（chronicle）', chronicle),
+            ['—', '', ''],
+            ...fields.slice(0, 8),
+          ])
+        },
+      },
+    ],
+  },
+  {
+    name: 'game', summary: 'ゲームを始め直す',
+    subcommands: [
+      {
+        name: 'new', summary: '1 ターン目から始める（いまの進行は失われる。勢力を省くといまのプレイヤーの勢力）',
+        args: [{ ...factionArg, optional: true, rest: true }],
+        run: (factions, { store }) => {
+          const players = factions.length > 0 ? factions : store.getState().playerFactions
+          store.load(createInitialState(players))
+          return `1 ターン目から始めた（${players.map((id) => factionName(id)).join('・') || 'プレイヤーなし'}）`
         },
       },
     ],

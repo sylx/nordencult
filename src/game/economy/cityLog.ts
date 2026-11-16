@@ -7,8 +7,9 @@ import {
 import { affairsGrowth, outputOf, type BuildingBonus, type CityOutput, type PopulationGrowth } from './output'
 
 /**
- * The record of a city's numbers kept each turn (GameState.cityHistory), and the log of how an economy
- * run changed them: each line the formula of balance.ts with the numbers it used, for checking the rules and coefficients
+ * The record of a city's numbers kept each turn (GameState.chronicle), and the log of how an economy
+ * run changed them (CityEconomy.log, the latest run's only): each line the formula of balance.ts with the numbers it
+ * used, for checking the rules and coefficients
  */
 
 /** Up to two decimals (or `digits`), e.g. 85.33, 12,000 */
@@ -16,9 +17,9 @@ const num = (value: number, digits = 2) => value.toLocaleString('ja-JP', { maxim
 const pct = (fraction: number) => `${num(fraction * 100)}%`
 
 /** `tech`: the bonuses of the technologies the city's faction has researched */
-export function cityRecord(city: CityState, cityId: CityId, turn: number, log: readonly CityLogLine[] = [], tech?: BuildingBonus): CityRecord {
+export function cityRecord(city: CityState, cityId: CityId, turn: number, tech?: BuildingBonus): CityRecord {
   const { market, production, baseMarket, baseProduction } = outputOf(city, cityId, tech)
-  return { turn, population: city.population, market, production, baseMarket, baseProduction, log }
+  return { turn, population: city.population, market, production, baseMarket, baseProduction }
 }
 
 /** The base 商業・生産 the officers raised: spent × X/100 × GROWTH_COEF_*, its fraction rounded up by that chance (affairsGain) */

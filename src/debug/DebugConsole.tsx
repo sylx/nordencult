@@ -1,4 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
+import { browserFiles } from '../save'
+import { useSaves } from '../save/saveContext'
 import { GameContext } from '../game'
 import { useScene } from '../scenes/sceneContext'
 import type { DebugTerminal } from './terminal'
@@ -15,6 +17,7 @@ const takeKey = (event: KeyboardEvent) => {
  */
 export function DebugConsole() {
   const store = useContext(GameContext)
+  const { storage } = useSaves()
   const navigator = useScene()
   const element = useRef<HTMLDivElement>(null)
   const [opened, setOpened] = useState(false)
@@ -66,6 +69,9 @@ export function DebugConsole() {
       if (cancelled || !element.current) return
       const terminal: DebugTerminal = new DebugTerminal(element.current, {
         store,
+        storage,
+        files: browserFiles,
+        print: (lines, error) => terminal.report(lines, error),
         navigator: () => current.current.navigator,
         clear: () => terminal.clear(),
         close: () => setOpen(false),
@@ -77,7 +83,7 @@ export function DebugConsole() {
       cancelled = true
       created?.dispose()
     }
-  }, [opened, store])
+  }, [opened, store, storage])
 
   useEffect(() => {
     if (open) terminal?.show()

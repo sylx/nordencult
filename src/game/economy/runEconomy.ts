@@ -3,7 +3,7 @@ import { hasOwnSoldiers, MAX_MORALE, mixMorale } from '../army'
 import { mercenaryFees } from '../mercenaries/mercenaries'
 import { runMercenaries } from '../mercenaries/runMercenaries'
 import type {
-  AffairsResult, CharacterId, CityEconomy, CityId, CityRecord, CitySnapshot, CityState, ConstructionWork, EconomyEvent, EconomyReport, FactionEconomy, FactionId,
+  AffairsResult, CharacterId, CityChronicleEvent, CityEconomy, CityId, CitySnapshot, CityState, ConstructionWork, EconomyEvent, EconomyReport, FactionEconomy, FactionId,
   GameState, OfficerRole,
 } from '../types'
 import { runRelics } from '../relics/runRelics'
@@ -11,6 +11,7 @@ import { recoverSummons } from '../summons/summons'
 import { runResearch } from '../research/runResearch'
 import { CITY_IDS, FACTION_IDS } from '../world'
 import { AFFAIRS_BUDGET_MAX, AFFAIRS_BUDGET_MIN, SALARY } from './balance'
+import { withCityNumbers } from '../chronicle'
 import { cityRecord, explainCity } from './cityLog'
 import { affairsGain, cityTechBonus, FUNDED_ROLES, officerTraining, outputOf, populationGrowth, tierOf, type BuildingBonus, type CityOutput, type PopulationGrowth } from './output'
 
@@ -143,7 +144,7 @@ function growCity(
  * Otherwise the bonuses and the base values are those before the run (a building completed or a base raised now counts from the next).
  * `turn` is the turn starting; `random` rolls the gold the officers spend.
  * The report (lastEconomy) keeps each city's numbers before and after, and what its officers did;
- * cityHistory gains each city's numbers for the turn, with the formulas that reached them.
+ * with the formulas that reached them; the chronicle gains each city's numbers for the turn, and the buildings completed and tiers grown.
  */
 export function runEconomy(state: GameState, turn: number, random: () => number = Math.random): GameState {
   const factions: Record<FactionId, FactionEconomy> = {}
@@ -167,17 +168,20 @@ export function runEconomy(state: GameState, turn: number, random: () => number 
   // The numbers of the new turn: with the technologies completed now
   const after: GameState = { ...state, gold, cities, research: research.research }
   const reports: Record<CityId, CityEconomy> = {}
-  const cityHistory: Record<CityId, readonly CityRecord[]> = { ...state.cityHistory }
+  let chronicle = state.chronicle
   for (const id of CITY_IDS) {
     const before = state.cities[id]
     const { city, events, affairs, growth, output } = grown[id]
     const tech = cityTechBonus(after, id)
-    reports[id] = { before: snapshot(before, id, output.tech), after: snapshot(city, id, tech), affairs, events }
     const log = explainCity(id, before, city, output, affairs, growth, tech)
-    cityHistory[id] = [...cityHistory[id] ?? [], cityRecord(city, id, turn, log, tech)]
+    reports[id] = { before: snapshot(before, id, output.tech), after: snapshot(city, id, tech), affairs, events, log }
+    const happened = events.flatMap((event): CityChronicleEvent[] => (
+      event.kind === 'buildingCompleted' ? [{ turn, kind: event.kind, buildingId: event.buildingId }]
+        : event.kind === 'tierUp' ? [{ turn, kind: event.kind, tier: event.tier }] : []))
+    chronicle = withCityNumbers(chronicle, id, cityRecord(city, id, turn, tech), happened)
   }
 
   const report: EconomyReport = { turn, factions, research: research.report, cities: reports }
-  const told: GameState = { ...after, lastEconomy: report, cityHistory, events: [...state.events, ...research.events], serial: research.serial }
+  const told: GameState = { ...after, lastEconomy: report, chronicle, events: [...state.events, ...research.events], serial: research.serial }
   return recoverSummons(runMercenaries(runRelics(told, turn, reports), turn, unpaid, random))
 }

@@ -1,5 +1,6 @@
 import { CHARACTER_MAP } from '../data/character'
 import { MAX_SOLDIERS, defaultUnitType, hasOwnSoldiers, isMercenary, mixMorale, ownSoldiers } from './army'
+import { battleRecord, withCityEvent } from './chronicle'
 import { defenderArmy } from './defense'
 import { successorLord, withGovernor, withoutAssignee } from './economy/domestic'
 import { STANDING_WIPED_OUT } from './economy/balance'
@@ -16,7 +17,7 @@ import {
 import { rejoinCity, runRoaming, wanderer } from './roaming'
 import type {
   ArmyUnit, Battle, BattleEndReason, BattleReport, BattleRetreat, BattleSide, BattleSurvivor, BattleWinner, BattleWipeout, CharacterId,
-  CharacterMove, CharacterState, CityId, CityState, DefenseDraft, Entry, FactionDestroyed, FactionId, GameState, GovernorAppointment, Imprisonment,
+  CharacterMove, CharacterState, Chronicle, CityId, CityState, DefenseDraft, Entry, FactionDestroyed, FactionId, GameState, GovernorAppointment, Imprisonment,
   InvasionOrder, MercenaryState, Movement, SoldierReturn,
 } from './types'
 import { relicsOf, withoutRelicItem, withRelics } from './relics/box'
@@ -303,6 +304,7 @@ function startTurn(state: GameState): GameState {
  * no longer its lord); a city taken loses every assignment. A building under construction there goes on for the
  * new owner, but a relic being repaired or produced there is lost, with its supplies and gold (the report lists it as
  * lostRelicWork). `reason` is how the battlefield decided it (the report keeps it); null when decided without fighting it out.
+ * The battle is added to the chronicle (battleRecord), and the city taken to the city's.
  * Lords (governors) are then made (appointGovernor), and listed in the report:
  * - A city the head of a faction (君主) retreated, went back or rejoined to: the head, in place of the lord there.
  * - The captured city: the attacking commander, when they entered it.
@@ -532,7 +534,13 @@ export function resolveBattle(
   }
   const mercenaries: Record<CharacterId, MercenaryState> = { ...state.mercenaries }
   for (const [id, soldiers] of mercenaryLeft) mercenaries[id] = { ...mercenaries[id], soldiers }
-  let resolved: GameState = { ...state, cityOwners, characters, cities, mercenaries, march: { ...state.march, current: null }, lastBattle: report }
+  const record = battleRecord({
+    turn: state.turn, battle, winner, reason, retreats, wipeouts, remaining, prisoners, captives,
+    summonNames: Object.fromEntries(Object.entries(report.summons).map(([id, summon]) => [id, summon.name])),
+  })
+  let chronicle: Chronicle = { ...state.chronicle, battles: [...state.chronicle.battles, record] }
+  if (winner === 'attacker') chronicle = withCityEvent(chronicle, cityId, { turn: state.turn, kind: 'captured', from: defender.factionId, by: attacker.factionId })
+  let resolved: GameState = { ...state, cityOwners, characters, cities, mercenaries, march: { ...state.march, current: null }, lastBattle: report, chronicle }
   // The relic a building lost used leaves the box of the city's owner before (as the faction may be destroyed now, before its box goes to the attacker)
   const formerOwner = state.cityOwners[cityId]
   if (lostRelicWork?.kind === 'building' && lostRelicWork.relicItemId && formerOwner) {

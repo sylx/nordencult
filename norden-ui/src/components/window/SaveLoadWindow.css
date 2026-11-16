@@ -1,0 +1,62 @@
+/* SaveLoadWindow: the slots scroll in SettingsWindow's body; the buttons stay in its footer */
+.norden-save-window.norden-window-frame { width: min(680px, 100%); }
+
+.norden-save-slots {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.norden-save-slot {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1.4fr) minmax(0, 1fr) 4.5em 9.5em;
+  align-items: baseline;
+  column-gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid #b5915133;
+  border-radius: 3px;
+  background: rgb(20 15 10 / 0.35);
+  color: var(--norden-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.norden-save-slot:hover { border-color: #b59151aa; background: rgb(60 45 25 / 0.45); }
+.norden-save-slot.is-picked { border-color: #f4d987; background: rgb(90 66 30 / 0.55); }
+.norden-save-slot:focus-visible { outline: 2px solid #f4d987; outline-offset: -2px; }
+.norden-save-slot.is-empty { color: var(--norden-text-faint); }
+
+.norden-save-slot-label { color: var(--norden-text-muted); font-size: 12px; letter-spacing: 0.04em; white-space: nowrap; }
+.norden-save-slot-title { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.norden-save-slot-date,
+.norden-save-slot-detail { white-space: nowrap; }
+.norden-save-slot-saved { color: var(--norden-text-muted); font-size: 12px; text-align: right; white-space: nowrap; }
+.norden-save-slot-none { grid-column: 2 / -1; font-size: 13px; }
+.norden-save-slot-problem { grid-column: 2 / -1; color: #e9a08a; font-size: 12px; line-height: 1.5; }
+
+.norden-save-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.norden-save-usage { color: var(--norden-text-muted); font-size: 12px; }
+/* Writing out and reading a file, to the left with the usage; the slot's buttons stay to the right */
+.norden-save-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.norden-save-spacer { flex: 1; }
+/* The question over this window (ConfirmDialog is under SettingsWindow's mask by itself) */
+.norden-save-confirm .norden-confirm-backdrop { z-index: 360; }
+
+.norden-save-notice { margin: 6px 0 0; color: #e9a08a; font-size: 13px; line-height: 1.5; }
+
+@container (max-width: 520px) {
+  .norden-save-slot { grid-template-columns: 5.5em minmax(0, 1fr) auto; }
+  .norden-save-slot-detail,
+  .norden-save-slot-saved { display: none; }
+}

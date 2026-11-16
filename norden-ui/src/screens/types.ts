@@ -180,7 +180,7 @@ export interface CityHistoryView {
   /** Effective 商業・生産 */
   market: number
   production: number
-  /** How the turn's economy run reached them (none for the first turn) */
+  /** How the turn's economy run reached them (the latest turn's only; none for the first turn) */
   log?: readonly CityLogLineView[]
 }
 

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import FloppyIcon from '../parts/FloppyIcon'
 import SettingsIcon from '../parts/SettingsIcon'
 import Tooltip from '../parts/Tooltip'
 import './DateBar.css'
@@ -10,6 +11,9 @@ export interface DateBarProps {
   dateLabel?: string
   /** The gear opens the settings (e.g. a SettingsWindow). Without it, the gear is disabled */
   onSettings?: () => void
+  /** The floppy disk on the left of the gear opens the save & load menu (e.g. a SaveLoadWindow). Without it, there is none */
+  onSave?: () => void
+  saveLabel?: string
   width?: CSSProperties['width']
   settingsLabel?: string
   className?: string
@@ -43,7 +47,7 @@ function DateBarCalendar({ label }: { label: string }) {
 }
 
 export default function DateBar({
-  phaseLabel, factionName, dateLabel, onSettings, width, settingsLabel = '設定', className = '', style,
+  phaseLabel, factionName, dateLabel, onSettings, onSave, width, settingsLabel = '設定', saveLabel = 'セーブ＆ロード', className = '', style,
 }: DateBarProps) {
   const turnLabel = factionName === null ? '全勢力の行動を解決中' : factionName ? `${factionName}のターン` : 'ターン進行中'
 
@@ -65,6 +69,11 @@ export default function DateBar({
           <Tooltip content={dateLabel}><span className="norden-date-bar-date"><DateBarCalendar label={dateLabel} /></span></Tooltip>
         </>}
         <DateBarSeparator />
+        {onSave && (
+          <button className="norden-date-bar-settings norden-date-bar-save" type="button" aria-label={saveLabel} aria-haspopup="dialog" onClick={onSave}>
+            <FloppyIcon />
+          </button>
+        )}
         <button className="norden-date-bar-settings" type="button" aria-label={settingsLabel} aria-haspopup="dialog"
           disabled={!onSettings} onClick={() => onSettings?.()}>
           <SettingsIcon />

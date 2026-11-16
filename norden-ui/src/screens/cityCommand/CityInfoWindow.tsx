@@ -243,7 +243,7 @@ function CityResources({ city }: { city: CityView }) {
   )
 }
 
-/** Each turn's 人口・商業・生産, newest first, with the formulas of the economy run that reached them */
+/** Each turn's 人口・商業・生産, newest first, with the formulas of the economy run that reached them (kept for the latest turn only) */
 function CityHistory({ history }: { history: readonly CityHistoryView[] }) {
   if (history.length === 0) return <p className="norden-city-empty">記録はまだありません。</p>
   return (
@@ -274,7 +274,7 @@ function CityHistory({ history }: { history: readonly CityHistoryView[] }) {
                 )
               })}
             </dl>
-          ) : <p className="norden-city-history-note">初期値</p>}
+          ) : record.turn === 1 ? <p className="norden-city-history-note">初期値</p> : null}
         </li>
       ))}
     </ol>

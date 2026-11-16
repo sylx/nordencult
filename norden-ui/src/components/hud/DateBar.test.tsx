@@ -22,6 +22,17 @@ describe('DateBar', () => {
     expect(date).toHaveTextContent(labels.dateLabel)
   })
 
+  it('has the save & load button on the left of the settings only when it is given', async () => {
+    const onSave = vi.fn()
+    const { rerender } = render(<DateBar {...labels} onSettings={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'セーブ＆ロード' })).not.toBeInTheDocument()
+    rerender(<DateBar {...labels} onSettings={() => {}} onSave={onSave} />)
+    const save = screen.getByRole('button', { name: 'セーブ＆ロード' })
+    expect(save.compareDocumentPosition(screen.getByRole('button', { name: '設定' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await userEvent.click(save)
+    expect(onSave).toHaveBeenCalledOnce()
+  })
+
   it.each(['灰歴312年1月', '灰歴３１２年１月', '灰歴312年 春', '日付未定'])(
     'preserves the complete date label when formatting %s', dateLabel => {
       render(<DateBar {...labels} dateLabel={dateLabel} />)

@@ -1,13 +1,14 @@
 import { CHARACTER_LIST, CHARACTER_START } from '../data/character'
 import { CITY_LIST, type City } from '../data/city'
 import { FACTION_LIST } from '../data/faction'
+import { withCityNumbers } from './chronicle'
 import { cityRecord } from './economy/cityLog'
 import { INITIAL_GOLD, INITIAL_MORALE, INITIAL_SUPPLIES_PER_PRODUCTION, INITIAL_TROOPS_PER_PRODUCTION } from './economy/balance'
 import { turnOrder } from './queries'
 import { NO_RESEARCH } from './research/research'
 import { wanderer } from './roaming'
 import { startingRelics } from './relics/box'
-import type { CharacterId, CharacterState, CityState, FactionId, GameState, MercenaryState } from './types'
+import type { CharacterId, CharacterState, Chronicle, CityState, FactionId, GameState, MercenaryState } from './types'
 import { isFactionId } from './world'
 
 /** The faction the player leads unless the URL says otherwise */
@@ -82,7 +83,7 @@ export function createInitialState(playerFactions: readonly FactionId[] = [DEFAU
     summons: {},
     mercenaryStanding: Object.fromEntries(FACTION_LIST.map((f) => [f.id, 0])),
     lastEconomy: null,
-    cityHistory: Object.fromEntries(Object.entries(cities).map(([id, city]) => [id, [cityRecord(city, id, 1)]])),
+    chronicle: Object.entries(cities).reduce<Chronicle>((chronicle, [id, city]) => withCityNumbers(chronicle, id, cityRecord(city, id, 1)), { cities: {}, battles: [] }),
     orders: [],
     moveOrders: [],
     transportOrders: [],
