@@ -138,5 +138,15 @@
   {"id": "137", "cityId": "P020", "factionId": "nordis"},
   {"id": "138", "cityId": "P022"},
   {"id": "139", "cityId": "P000"},
-  {"id": "140", "cityId": "P024"}
+  {"id": "140", "cityId": "P024"},
+  {"id": "141", "cityId": "P017"},
+  {"id": "142", "cityId": "P002"},
+  {"id": "143", "cityId": "P009"},
+  {"id": "144", "cityId": "P015"},
+  {"id": "145", "cityId": "P027"},
+  {"id": "146", "cityId": "P014"},
+  {"id": "147", "cityId": "P006"},
+  {"id": "148", "cityId": "P008"},
+  {"id": "149", "cityId": "P013"},
+  {"id": "150", "cityId": "P024"}
 ]
