@@ -645,6 +645,10 @@ export class EditorApp {
       if (mode === 'terrain') return tmp.set(TERRAIN_DEFS[cell.terrain].overlay);
       if (mode === 'elevation') return tmp.copy(elevColor(cell.elevation));
       return null;
+    }, (col, row) => {
+      // 初期配置地点と防衛拠点は点滅させる（川の水面や城の上でも見分けられるように）
+      const k = row * cols + col;
+      return deploy.has(k) && !pathKeys.has(k) && !edits?.has(k) && !brush?.has(k);
     });
   }
 

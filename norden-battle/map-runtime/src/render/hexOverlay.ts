@@ -3,7 +3,7 @@
  *
  * 地形メッシュのフラグメントシェーダ内でワールド XZ 座標から HEX を逆算して線を描く。
  * ジオメトリを別に持たないので、どんな起伏にも完全に沿い、Z ファイティングも起きない。
- * HEX ごとの塗り（地形の確認用など）は cols×rows の DataTexture で渡す。
+ * HEX ごとの塗り（地形の確認用など）は cols×rows の DataTexture で渡す。a = 0.5 の HEX は点滅させる。
  * 移動範囲などの「範囲」は別の cols×rows のテクスチャで渡し、塗りと範囲の外周の縁取りで見せる。
  * 範囲の中の一部の HEX には印（別の色の斜線。移動範囲では「敵の ZOC で止まる」）を付けられる。
  * 範囲の中で薄く塗るだけの HEX（weak。攻撃範囲のうち相手のいない HEX など）も混ぜられる。
@@ -179,6 +179,8 @@ float hexFocus = 0.0;
 vec3 hexFocusColor = vec3(1.0, 0.76, 0.22);
 float hexRangeEdge = 0.0;
 vec3 hexRangeColor = uRangeColor;
+float hexBlink = 0.0;
+vec3 hexBlinkColor = vec3(0.0);
 
 #ifdef HEX_GRAIN
   // 頂点色だけだと単調なので細かい粒状感を足す
@@ -220,7 +222,14 @@ if (hexInMap && texelFetch(uPaveTex, ivec2(hexI.xy), 0).r > 0.5) {
 
 if (hexInMap) {
   vec4 hexCell = texelFetch(uCellTex, ivec2(hexI.xy), 0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, hexCell.rgb, hexCell.a * uCellOpacity);
+  if (hexCell.a > 0.25 && hexCell.a < 0.75) {
+    // 点滅する塗り（a = 0.5）。水面や建物の下でも見分けられるよう、濃く塗って光らせる
+    hexBlink = 0.5 + 0.5 * sin(uTime * 5.0);
+    hexBlinkColor = hexCell.rgb;
+    diffuseColor.rgb = mix(diffuseColor.rgb, hexCell.rgb, mix(0.25, 0.95, hexBlink));
+  } else {
+    diffuseColor.rgb = mix(diffuseColor.rgb, hexCell.rgb, hexCell.a * uCellOpacity);
+  }
 
   bool hexIsRange = uRangeOn == 1 && hexInRange(hexI.xy);
   if (hexIsRange) {
@@ -275,7 +284,7 @@ if (hexInMap) {
     diffuseColor.rgb = mix(diffuseColor.rgb, hexFocusColor, hexFocus);
   }
 #ifdef HEX_WATER
-  diffuseColor.a = mix(diffuseColor.a, 1.0, max(max(hexLine, hexFocus), hexRangeEdge));
+  diffuseColor.a = mix(diffuseColor.a, 1.0, max(max(max(hexLine, hexFocus), hexRangeEdge), hexBlink * 0.85));
 #endif
 }
 `;
@@ -285,6 +294,7 @@ const GLSL_EMISSIVE = /* glsl */ `
 totalEmissiveRadiance += hexLineColor * hexLine * 0.25;
 totalEmissiveRadiance += hexFocusColor * hexFocus * 0.6;
 totalEmissiveRadiance += hexRangeColor * hexRangeEdge * 0.5;
+totalEmissiveRadiance += hexBlinkColor * hexBlink * 0.6;
 `;
 
 export class HexOverlay {
@@ -390,8 +400,8 @@ export class HexOverlay {
     if (altColor !== undefined) u.uRangeAltColor.value.set(altColor);
   }
 
-  /** HEX ごとの塗り色を設定する（color = null で塗りなし） */
-  setCellColors(fn: (col: number, row: number) => THREE.Color | null): void {
+  /** HEX ごとの塗り色を設定する（color = null で塗りなし。blink が true の HEX は点滅させる） */
+  setCellColors(fn: (col: number, row: number) => THREE.Color | null, blink?: (col: number, row: number) => boolean): void {
     const tex = this.uniforms.uCellTex.value;
     const { width, height } = tex.image as { width: number; height: number };
     const data = tex.image.data as Uint8Array;
@@ -408,7 +418,7 @@ export class HexOverlay {
         data[k] = Math.round(tmp.r * 255);
         data[k + 1] = Math.round(tmp.g * 255);
         data[k + 2] = Math.round(tmp.b * 255);
-        data[k + 3] = 255;
+        data[k + 3] = blink?.(col, row) ? 128 : 255;
       }
     }
     tex.needsUpdate = true;
