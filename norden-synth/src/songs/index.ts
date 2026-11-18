@@ -25,6 +25,7 @@ import { northernVista } from './northern-vista.ts'
 import { silverBanner } from './silver-banner.ts'
 import { spiralCurrent } from './spiral-current.ts'
 import { starReader } from './star-reader.ts'
+import { sylvaSurvey } from './sylva-survey.ts'
 import { tundraMarch } from './tundra-march.ts'
 import { victorAccolade } from './victor-accolade.ts'
 import { wanderingBird } from './wandering-bird.ts'
@@ -76,6 +77,7 @@ export const SONGS: CatalogSong[] = [
   { ...warlordsAlmanac, tier: 2, tags: [] },
   { ...silverBanner, tier: 1, tags: ['エンディング', '法王府健在時'] },
   { ...northernVista, tier: 1, tags: ['戦略画面', 'ヴァルハルト家'] },
+  { ...sylvaSurvey, tier: 1, tags: ['戦略画面', 'カルタ書院'] },
 ]
 
 // タグを複数指定した場合は、すべてを含む曲に絞る。
