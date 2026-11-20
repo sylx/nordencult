@@ -42,6 +42,18 @@ describe('CityCommandScreen', () => {
     expect(onEndTurn).toHaveBeenCalledOnce()
   })
 
+  it('puts 捕虜 under 軍事 and 傭兵 under 交渉', async () => {
+    setup()
+    const toolbar = screen.getByRole('navigation', { name: '都市コマンド' })
+    const menu = async (group: RegExp, first: string) => {
+      await userEvent.click(within(toolbar).getByRole('button', { name: group }))
+      const item = screen.getByRole('button', { name: first })
+      return within(item.parentElement!).getAllByRole('button').map(button => button.textContent)
+    }
+    expect(await menu(/軍事/, '移動')).toEqual(['移動', '侵攻', '輸送', '捕虜'])
+    expect(await menu(/交渉/, '外交')).toEqual(['外交', '傭兵', '商人'])
+  })
+
   it('shows the command whose screen is open as pressed and enabled', () => {
     // It stays usable to close its screen, even if it could not be opened now
     setup({ activeCommand: 'domestic', commandState: { domestic: { disabled: true, reason: '手番ではありません' } } })

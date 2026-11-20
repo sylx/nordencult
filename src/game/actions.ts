@@ -1,4 +1,3 @@
-import { CHARACTER_MAP } from '../data/character'
 import { MAX_SOLDIERS, defaultUnitType, hasOwnSoldiers, isMercenary, mixMorale, ownSoldiers } from './army'
 import { battleRecord, withCityEvent } from './chronicle'
 import { defenderArmy } from './defense'
@@ -11,7 +10,7 @@ import { escapeOf, runMovements } from './movement'
 import { runEscapes } from './prisoners'
 import { mustChooseResearch } from './research/research'
 import {
-  canCommand, citySoldiers, commandRank, defenseProblem, isPlayerFaction, leadingKnight, movementOf, orderProblem, ownerOf, prisonerMovementOf, retreatCities,
+  canCommand, citySoldiers, commandRank, defenseProblem, isPlayerFaction, isRuler, leadingKnight, movementOf, orderProblem, ownerOf, prisonerMovementOf, retreatCities,
   stationedIn, turnOrder,
 } from './queries'
 import { rejoinCity, runRoaming, wanderer } from './roaming'
@@ -269,7 +268,7 @@ function createBattle(state: GameState, order: InvasionOrder, army: { knights: C
 /** Every battle fought: the cities' economy runs (runEconomy), then the next turn's strategy phase starts */
 function startTurn(state: GameState): GameState {
   const turn = state.turn + 1
-  const next: GameState = { ...runEconomy(state, turn), turn, phase: 'strategy', orders: [], moveOrders: [], transportOrders: [], march: null }
+  const next: GameState = { ...runEconomy(state, turn), turn, phase: 'strategy', orders: [], moveOrders: [], transportOrders: [], prisonerOrders: [], march: null }
   return { ...next, activeFaction: turnOrder(next)[0] ?? null }
 }
 
@@ -404,7 +403,7 @@ export function resolveBattle(
     const before = characters[characterId]
     const served = before.cityId ? cities[before.cityId] : undefined
     if (served) cities[before.cityId!] = { ...served, assignments: withoutAssignee(served.assignments, characterId) }
-    characters[characterId] = { cityId: held, factionId: before.factionId, prisoner: true }
+    characters[characterId] = { cityId: held, factionId: before.factionId, prisoner: true, capturedTurn: state.turn }
   }
 
   for (const r of retreats) {
@@ -493,7 +492,7 @@ export function resolveBattle(
   // The head of a faction (君主) retreating to a city of theirs (from the battlefield, or out of the city lost), going
   // back where they set out from or rejoining their faction becomes its lord in place of the one there
   for (const m of moves) {
-    if (!m.to || !CHARACTER_MAP[m.characterId]?.isPatriarch) continue
+    if (!m.to || !isRuler(state, m.characterId)) continue
     if (m.kind !== 'retreat' && m.kind !== 'return' && m.kind !== 'rejoin') continue
     if (cityOwners[m.to] !== characters[m.characterId].factionId || cities[m.to].assignments.governor === m.characterId) continue
     cities[m.to] = { ...cities[m.to], assignments: withGovernor(cities[m.to].assignments, m.characterId) }
@@ -568,7 +567,7 @@ export function resolveBattle(
  * there, without a grudge. Its knights held prisoner stay prisoners, of no faction
  * (they no longer escape); the prisoners it was taking along on its moves and transports are set free where they are (escapeOf).
  * Its relics go into the box of `by` as they are, those 法王府 is repairing too (nobody wearing them: resolveBattle releases them).
- * Its summoned units are gone
+ * Its summoned units are gone, and it has no head (君主) any more
  */
 function destroyFaction(state: GameState, factionId: FactionId, cityId: CityId, by: FactionId, served: readonly CharacterId[]): GameState {
   const knights = served.filter((id) => !hasOwnSoldiers(id)).sort()
@@ -592,7 +591,8 @@ function destroyFaction(state: GameState, factionId: FactionId, cityId: CityId, 
     }
   }
   const relics = withRelics(withRelics(state, by, [...relicsOf(state, by), ...relicsOf(state, factionId)]), factionId, []).relics
-  const destroyed: GameState = removeSummons({ ...state, characters, movements, relics, events: [...state.events, event], serial }, served.filter(isSummon))
+  const rulers = Object.fromEntries(Object.entries(state.rulers).filter(([id]) => id !== factionId))
+  const destroyed: GameState = removeSummons({ ...state, characters, rulers, movements, relics, events: [...state.events, event], serial }, served.filter(isSummon))
   return served.filter((id) => destroyed.mercenaries[id]?.contract).reduce((next, id) => endContract(next, id, cityId), destroyed)
 }
 

@@ -9,7 +9,7 @@ import { UNIT_TYPE_MAP } from '../data/unitTypes'
 import { SCENES, isDialogueId, type DialogueId } from '../dialogue'
 import {
   awayReason, createInitialState, battlesOf, characterOf, charactersIn, cityEvents, cityRecords, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
-  debugSetMercenarySoldiers, debugSetStanding, endFactionTurn, setFlag, factionPower, governorOf, isMercenary, isPlayerFaction, isRecovering, mercenaryAt, movementOf, ownerOf, prisonerMovementOf, prisonersIn, relicsOf, researchOf, researchOutput, resolveBattle, turnOrder, unitTypesOf, viewFaction,
+  debugSetMercenarySoldiers, debugSetStanding, endFactionTurn, setFlag, factionPower, governorOf, isMercenary, isPlayerFaction, isRecovering, isRuler, mercenaryAt, movementOf, ownerOf, prisonerMonths, prisonerMovementOf, prisonersIn, relicsOf, researchOf, researchOutput, resolveBattle, rulerOf, turnOrder, unitTypesOf, viewFaction,
   type BattleFate, type BattleSide, type BattleWinner, type CityChronicleEvent, type CityConstruction, type CityLogStat, type CityId, type DebugCityField, type FactionId, type GameState, type GameStore, type RelicItem,
 } from '../game'
 import {
@@ -267,6 +267,7 @@ export const DEBUG_COMMANDS: readonly Command[] = [
           const id = factionOf(args, 0, state)
           return table([
             ['勢力', `${factionName(id)} (${id})`],
+            ['君主', rulerOf(state, id) ? `${characterOf(state, rulerOf(state, id)!)?.name ?? rulerOf(state, id)} (${rulerOf(state, id)})` : 'なし'],
             ['金', `${state.gold[id] ?? 0}`],
             ['都市', citiesOf(state, id).map((city) => CITY_MAP[city]?.name ?? city).join('・') || 'なし'],
             ['騎士', `${knightsOf(state, id)}`],
@@ -514,7 +515,8 @@ export const DEBUG_COMMANDS: readonly Command[] = [
             ['都市', cityLabel(cityId)],
             ['居所', cityLabel(roaming ?? null)],
             ['怨恨勢力', grudge ? factionName(grudge) : 'なし'],
-            ['状態', prisoner ? '捕虜' : awayReason(state, id) ?? '待機'],
+            ['状態', prisoner ? `捕虜（捕縛から${prisonerMonths(state, id)}ヶ月目）` : awayReason(state, id) ?? '待機'],
+            ['君主', isRuler(state, id) ? `${factionName(factionId!)}の君主` : '—'],
             ['能力', `政治${knight.politics} 知力${knight.intelligence} 統率${knight.leadership} 武力${knight.strength} 魅力${knight.charm}`],
             ['兵種', unitTypesOf(state, id).map((type) => UNIT_TYPE_MAP[type]?.name ?? type).join('・')],
             ['装備', isMercenary(id) ? '（傭兵は装備できない）' : equipmentLabel(state, id)],

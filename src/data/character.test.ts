@@ -43,6 +43,24 @@ describe('character data', () => {
     }
   })
 
+  it('gives each relation both ways, seen from either side', () => {
+    const byId = new Map(CHARACTER_LIST.map((c) => [c.id, c]))
+    const symmetric = new Set(['married', 'best_friend', 'rival'])
+    const parents = new Set(['father', 'mother'])
+    const children = new Set(['son', 'daughter'])
+    const siblings = new Set(['brother', 'sister'])
+    for (const c of CHARACTER_LIST) {
+      for (const { relation, characterId } of c.relations ?? []) {
+        const back = byId.get(characterId)?.relations?.find((r) => r.characterId === c.id)?.relation
+        expect(back, `${characterId} から ${c.id} への関係`).toBeDefined()
+        if (symmetric.has(relation)) expect(back, `${c.id} と ${characterId}`).toBe(relation)
+        if (parents.has(relation)) expect(children.has(back!), `${c.id} と ${characterId}`).toBe(true)
+        if (children.has(relation)) expect(parents.has(back!), `${c.id} と ${characterId}`).toBe(true)
+        if (siblings.has(relation)) expect(siblings.has(back!), `${c.id} と ${characterId}`).toBe(true)
+      }
+    }
+  })
+
   it('places no special character (991..999), and makes them 召喚 templates', () => {
     const specials = CHARACTER_LIST.filter((c) => isSpecialCharacterId(c.id))
     expect(specials.map((c) => [c.id, c.type])).toEqual([['991', 'summon'], ['992', 'summon'], ['993', 'summon']])

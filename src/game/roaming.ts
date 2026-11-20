@@ -1,6 +1,5 @@
-import { CHARACTER_MAP } from '../data/character'
 import { ROAM_MOVE_CHANCE } from './economy/balance'
-import { nearestCity, ownerOf } from './queries'
+import { isRuler, nearestCity, ownerOf, rulerOf } from './queries'
 import type { CharacterState, CityId, FactionId, GameState } from './types'
 import { neighbours } from './world'
 
@@ -20,8 +19,8 @@ export const wanderer = (at: CityId, grudge?: FactionId): CharacterState =>
  * in the battle out of the faction's hands
  */
 export function rejoinCity(state: GameState, factionId: FactionId, at: CityId): CityId | null {
-  const head = Object.keys(state.characters).find((id) => CHARACTER_MAP[id]?.isPatriarch && state.characters[id].factionId === factionId)
-  const city = head && !state.characters[head].prisoner ? state.characters[head].cityId : null
+  const head = rulerOf(state, factionId)
+  const city = head && isRuler(state, head) && !state.characters[head].prisoner ? state.characters[head].cityId : null
   return city && ownerOf(state, city) === factionId ? city : nearestCity(state, factionId, at)
 }
 

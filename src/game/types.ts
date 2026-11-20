@@ -22,6 +22,11 @@ export interface GameState {
   playerFactions: readonly FactionId[]
   /** Current faction of each city (starts from the city data's belongTo); a city not listed is neutral */
   cityOwners: Readonly<Record<CityId, FactionId>>
+  /**
+   * Each faction's head (君主; rulerOf, isRuler), starting from the character data's isPatriarch. A faction destroyed
+   * has none. A head held prisoner is still its head
+   */
+  rulers: Readonly<Record<FactionId, CharacterId>>
   characters: Readonly<Record<CharacterId, CharacterState>>
   /** What changes in each city turn by turn (the city data holds where it starts) */
   cities: Readonly<Record<CityId, CityState>>
@@ -54,6 +59,10 @@ export interface GameState {
   moveOrders: readonly MoveOrder[]
   /** Transports ordered this turn, in the order they were made; they set out in the progress phase with the moves */
   transportOrders: readonly TransportOrder[]
+  /** Releases and persuasions of prisoners ordered this turn, in the order they were made; carried out as the progress phase starts */
+  prisonerOrders: readonly PrisonerOrder[]
+  /** Factions the player plays whose head (君主) was executed, who must choose the successor before playing on */
+  pendingSuccession: readonly FactionId[]
   /**
    * Knights on their way to a city of their faction, every faction's (set out in this or an earlier progress phase):
    * moves, and transports there and back
@@ -92,7 +101,20 @@ export interface CharacterState {
    * phase (runEscapes) and be taken to another city of its faction on a move or a transport (MoveOrder.prisoners)
    */
   prisoner?: boolean
+  /**
+   * 捕虜: the turn they were captured, month 1 of their imprisonment (prisonerMonths). Kept when they are taken to
+   * another city; gone when they are set free
+   */
+  capturedTurn?: number
 }
+
+/**
+ * What a faction does with a prisoner it holds, ordered in its strategy phase and carried out as the progress phase
+ * starts: let them go back to their faction (release), or have a knight of the city try to win them over (persuade)
+ */
+export type PrisonerOrder =
+  | { id: string; kind: 'release'; factionId: FactionId; prisoner: CharacterId }
+  | { id: string; kind: 'persuade'; factionId: FactionId; prisoner: CharacterId; persuader: CharacterId }
 
 /**
  * A summoned unit: a monster summoned with a relic (Relic.summon), named by the player. It has no data of its own:

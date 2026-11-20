@@ -26,7 +26,7 @@ import {
   assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
   availableTechs, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
-  MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
+  isRuler, MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
   turnsToNextTier, unitAbilities, unitTypesOf, viewFaction, type CityConstruction, type CityLogStat,
   type BattleReport, type CityChangeStat, type GameEvent, type GameState, type RelicItem, type RelicWork, type Season,
 } from '../../game'
@@ -215,7 +215,7 @@ export function knightView(game: GameState, id: string): KnightView {
   const assignment = assignmentOf(game, id)
   const prisoner = game.characters[id]?.prisoner
   // The head of a faction goes by its title (e.g. レオニス帝国皇帝) in place of 領主
-  const headOf = character.isPatriarch ? FACTION_MAP[game.characters[id]?.factionId ?? ''] : undefined
+  const headOf = isRuler(game, id) ? FACTION_MAP[game.characters[id]?.factionId ?? ''] : undefined
   // A prisoner being taken away, or to be this turn
   const carried = prisonerMovementOf(game, id)
   const carriedOrder = prisonerOrderOf(game, id)

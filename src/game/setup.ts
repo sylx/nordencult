@@ -1,4 +1,4 @@
-import { CHARACTER_LIST, CHARACTER_START } from '../data/character'
+import { CHARACTER_LIST, CHARACTER_MAP, CHARACTER_START } from '../data/character'
 import { CITY_LIST, type City } from '../data/city'
 import { FACTION_LIST } from '../data/faction'
 import { withCityNumbers } from './chronicle'
@@ -44,6 +44,20 @@ function initialCity(city: City, governor: CharacterId | undefined): CityState {
   }
 }
 
+/**
+ * Each faction's head (君主) as the game starts: the character the data makes its head (isPatriarch), serving the
+ * faction they start in or held prisoner from it. A save of version 1 (before the heads were state) has them the same way
+ */
+export function initialRulers(characters: Readonly<Record<CharacterId, Pick<CharacterState, 'factionId'>>>): Record<FactionId, CharacterId> {
+  const starts = new Map(CHARACTER_START.map((s) => [s.id, s.factionId]))
+  const rulers: Record<FactionId, CharacterId> = {}
+  for (const id of Object.keys(characters).sort()) {
+    const { factionId } = characters[id]
+    if (factionId && CHARACTER_MAP[id]?.isPatriarch && starts.get(id) === factionId && !rulers[factionId]) rulers[factionId] = id
+  }
+  return rulers
+}
+
 /** Turn 1, the strategy phase of the first faction to play, with the cities and characters where the data puts them */
 export function createInitialState(playerFactions: readonly FactionId[] = [DEFAULT_PLAYER_FACTION]): GameState {
   const cityOwners: Record<string, FactionId> = {}
@@ -53,7 +67,7 @@ export function createInitialState(playerFactions: readonly FactionId[] = [DEFAU
   for (const start of CHARACTER_START) {
     // A prisoner is held in a city of another faction (one of the city's own is just its knight)
     if (start.isPrisoner && cityOwners[start.cityId] && start.factionId !== cityOwners[start.cityId]) {
-      characters[start.id] = { cityId: start.cityId, factionId: start.factionId ?? null, prisoner: true }
+      characters[start.id] = { cityId: start.cityId, factionId: start.factionId ?? null, prisoner: true, capturedTurn: 1 }
       continue
     }
     // Serving nobody, they go from city to city from there: mercenaries waiting to be hired, and the 放浪 knights
@@ -74,6 +88,7 @@ export function createInitialState(playerFactions: readonly FactionId[] = [DEFAU
     activeFaction: null,
     playerFactions: [...playerFactions],
     cityOwners,
+    rulers: initialRulers(characters),
     characters,
     cities,
     gold: Object.fromEntries(FACTION_LIST.map((f) => [f.id, f.gold ?? INITIAL_GOLD])),
@@ -87,6 +102,8 @@ export function createInitialState(playerFactions: readonly FactionId[] = [DEFAU
     orders: [],
     moveOrders: [],
     transportOrders: [],
+    prisonerOrders: [],
+    pendingSuccession: [],
     movements: [],
     march: null,
     lastBattle: null,

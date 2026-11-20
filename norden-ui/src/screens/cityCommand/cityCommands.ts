@@ -6,9 +6,9 @@ import iconIntelligence from '../../assets/ui/icons/icon_stat.webp'
 
 export type CityCommandId =
   | 'domestic'
-  | 'move' | 'invade' | 'transport' | 'mercenary'
+  | 'move' | 'invade' | 'transport' | 'prisoner'
   | 'quest' | 'relic' | 'tech'
-  | 'diplomacy' | 'prisoner' | 'merchant'
+  | 'diplomacy' | 'mercenary' | 'merchant'
   | 'factionInfo' | 'mercenaryInfo' | 'geographyInfo' | 'relicInfo'
 
 export interface CityCommandGroup {
@@ -24,7 +24,7 @@ export const CITY_COMMAND_GROUPS: readonly CityCommandGroup[] = [
   { id: 'domestic', label: '内政', icon: iconDomestic },
   {
     id: 'military', label: '軍事', icon: iconMilitary,
-    commands: [{ id: 'move', label: '移動' }, { id: 'invade', label: '侵攻' }, { id: 'transport', label: '輸送' }, { id: 'mercenary', label: '傭兵' }],
+    commands: [{ id: 'move', label: '移動' }, { id: 'invade', label: '侵攻' }, { id: 'transport', label: '輸送' }, { id: 'prisoner', label: '捕虜' }],
   },
   {
     id: 'research', label: '研究', icon: iconResearch,
@@ -32,7 +32,7 @@ export const CITY_COMMAND_GROUPS: readonly CityCommandGroup[] = [
   },
   {
     id: 'negotiation', label: '交渉', icon: iconNegotiation,
-    commands: [{ id: 'diplomacy', label: '外交' }, { id: 'prisoner', label: '捕虜' }, { id: 'merchant', label: '商人' }],
+    commands: [{ id: 'diplomacy', label: '外交' }, { id: 'mercenary', label: '傭兵' }, { id: 'merchant', label: '商人' }],
   },
   {
     id: 'intelligence', label: '情報', icon: iconIntelligence,

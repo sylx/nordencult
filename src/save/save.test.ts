@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHARACTER_START } from '../data/character'
 import {
-  addOrder, availableTechs, createGameStore, createInitialState, endFactionTurn, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
+  addOrder, availableTechs, createGameStore, createInitialState, debugImprison, endFactionTurn, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
   type GameState,
 } from '../game'
 import { playing } from '../game/testing'
@@ -394,6 +394,45 @@ describe('migrating a save', () => {
   })
 })
 
+describe('migrating a save of version 1 (before M011)', () => {
+  /** A state as version 1 had it: no heads, no capture turns, no prisoner orders nor successions */
+  function version1(state: GameState): Record<string, unknown> {
+    const characters = Object.fromEntries(Object.entries(state.characters).map(([id, c]) => [id, { ...c, capturedTurn: undefined }]))
+    // JSON leaves out the fields made undefined
+    return JSON.parse(JSON.stringify({ ...state, characters, rulers: undefined, prisonerOrders: undefined, pendingSuccession: undefined })) as Record<string, unknown>
+  }
+
+  it('makes the heads from the character data, holds its prisoners from this turn on, and orders nothing', () => {
+    const state = { ...debugImprison(fought(), '013', FLUEN), turn: 6 }
+    const migrated = migrate(version1(state), 1)
+    expect(migrated.ok).toBe(true)
+    if (!migrated.ok) return
+    const v2 = migrated.value as unknown as GameState
+    expect(v2.rulers).toEqual(createInitialState().rulers)
+    const prisoners = Object.entries(v2.characters).filter(([, c]) => c.prisoner)
+    expect(prisoners.length).toBeGreaterThan(0)
+    for (const [id, c] of prisoners) expect(c.capturedTurn, id).toBe(6)
+    expect(Object.values(v2.characters).filter((c) => !c.prisoner).every((c) => c.capturedTurn === undefined)).toBe(true)
+    expect(v2.prisonerOrders).toEqual([])
+    expect(v2.pendingSuccession).toEqual([])
+    expect(saveProblems(v2)).toEqual([])
+  })
+
+  it('gives a faction destroyed no head, nor one whose head now serves another', () => {
+    const state = createInitialState()
+    const characters = {
+      ...state.characters,
+      '001': wanderer('P000', 'leonis'), // 法王府's head wandering, it destroyed
+      '029': { cityId: 'P004', factionId: 'leonis' }, // カルタ書院's head serving レオニス帝国
+    }
+    const migrated = migrate(version1({ ...state, characters }), 1)
+    const rulers = migrated.ok ? (migrated.value as unknown as GameState).rulers : {}
+    expect(rulers.sede).toBeUndefined()
+    expect(rulers.carta).toBeUndefined()
+    expect(rulers.leonis).toBe('039')
+  })
+})
+
 describe('reconciling a save with the game\'s data', () => {
   /** A state as saved before the data had `ids` */
   const without = <K extends 'characters' | 'mercenaries' | 'cities' | 'gold' | 'research' | 'relics' | 'mercenaryStanding'>(state: GameState, key: K, ...ids: string[]): GameState =>
@@ -430,6 +469,14 @@ describe('reconciling a save with the game\'s data', () => {
     expect(reconciled.gold).toEqual(state.gold)
     expect(reconciled.relics).toEqual(state.relics)
     expect(reconcile(without(old, 'characters', lord)).cities[FLUEN].assignments.governor).toBe(lord)
+  })
+
+  it('gives a faction new to the data its head, but none to a faction destroyed', () => {
+    const state = createInitialState()
+    const rulers = Object.fromEntries(Object.entries(state.rulers).filter(([id]) => id !== 'carta'))
+    expect(reconcile({ ...without(state, 'gold', 'carta'), rulers }).rulers).toEqual(state.rulers)
+    const destroyed = { ...without(state, 'characters', '016'), rulers }
+    expect(reconcile(destroyed).rulers).toEqual(rulers)
   })
 
   it('loads a save made before the data grew, the new city\'s chronicle filled in', () => {
@@ -471,6 +518,8 @@ describe('the saves of every version kept in fixtures/', () => {
     // What a save in the middle of a game holds: these are what a change of GameState's shape is likely to miss
     expect(state.phase).toBe('march')
     expect(Object.values(state.characters).some((c) => c.prisoner)).toBe(true)
+    expect(Object.values(state.characters).filter((c) => c.prisoner).every((c) => Number.isInteger(c.capturedTurn))).toBe(true)
+    expect(Object.keys(state.rulers).length).toBeGreaterThan(0)
     expect(Object.values(state.mercenaries).some((m) => m.contract)).toBe(true)
     expect(Object.keys(state.summons).length).toBeGreaterThan(0)
     expect(Object.values(state.relics).flat().some((item) => item.equippedBy)).toBe(true)

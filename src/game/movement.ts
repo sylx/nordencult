@@ -1,9 +1,8 @@
-import { CHARACTER_MAP } from '../data/character'
 import { isMercenary, mixMorale } from './army'
 import { assignmentLabel, assignmentOf, successorLord, withGovernor, withoutAssignee } from './economy/domestic'
 import { GameRuleError } from './errors'
 import {
-  availableKnights, availablePrisoners, citiesOf, engagementOf, isPrisoner, nearestCity, ownerOf, prisonerMovementOf, prisonerOrderOf, soldiersLeft,
+  availableKnights, availablePrisoners, citiesOf, engagementOf, isPrisoner, nearestCity, ownerOf, prisonerMovementOf, prisonerOrderOf, rulerOf, soldiersLeft,
   stationedIn, suppliesLeft,
 } from './queries'
 import { releaseEquipment } from './relics/equipment'
@@ -374,7 +373,7 @@ export function runMovements(state: GameState, random: () => number = Math.rando
     else for (const id of next.knights) characters[id] = { ...characters[id], cityId: next.to }
     // The head of the faction (君主) moving in (or escaping back) becomes the lord of the city
     const head = next.kind && next.kind !== 'escape'
-      ? undefined : next.knights.find((id) => CHARACTER_MAP[id]?.isPatriarch && characters[id].factionId === next.factionId)
+      ? undefined : next.knights.find((id) => rulerOf(departed, next.factionId) === id && characters[id].factionId === next.factionId)
     if (head) cities[next.to] = { ...cities[next.to], assignments: withGovernor(cities[next.to].assignments, head) }
   }
   // Knights wandering off take off what they wear; summoned units with nowhere to go are gone

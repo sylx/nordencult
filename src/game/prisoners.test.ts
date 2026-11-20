@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addMoveOrder, addOrder, addTransportOrder, availableKnights, availablePrisoners, charactersIn, endFactionTurn, escapeChance, GameRuleError,
-  moveOrderProblem, prisonersIn, resolveBattle, runEscapes, startNextBattle, transportFromProblem, type GameState,
+  addMoveOrder, addOrder, addTransportOrder, availableKnights, availablePrisoners, charactersIn, createInitialState, debugImprison, endFactionTurn,
+  escapeChance, GameRuleError, moveOrderProblem, prisonerMonths, prisonersIn, resolveBattle, runEscapes, startNextBattle, transportFromProblem,
+  type GameState,
 } from '.'
 import { playing } from './testing'
 
@@ -123,5 +124,39 @@ describe('prisoners', () => {
     expect(taken.lastBattle?.freed).toEqual([CLARIS])
     expect(charactersIn(taken, AMBARIA)).toContain(CLARIS)
     expect(taken.characters['001']).toEqual({ cityId: AMBARIA, factionId: 'sede', prisoner: true })
+  })
+})
+
+describe('how long a prisoner has been held', () => {
+  it('counts the turn they were captured as month 1, and goes on counting where they are taken', () => {
+    const state = debugImprison(playing('leonis'), CLARIS, AMBARIA)
+    expect(state.characters[CLARIS]).toEqual({ cityId: AMBARIA, factionId: 'carta', prisoner: true, capturedTurn: 1 })
+    expect(prisonerMonths(state, CLARIS)).toBe(1)
+    expect(prisonerMonths(state, ELWIN)).toBe(0)
+    const ordered = addMoveOrder(state, { factionId: 'leonis', from: AMBARIA, to: VERSTA, knights: ['013'], troops: 0, supplies: 0, solo: false, prisoners: [CLARIS] })
+    const later = nextTurn(ordered)
+    expect(later.characters[CLARIS]).toMatchObject({ cityId: VERSTA, capturedTurn: 1 })
+    expect(prisonerMonths(later, CLARIS)).toBe(2)
+    expect(prisonerMonths(nextTurn(later), CLARIS)).toBe(3)
+  })
+
+  it('starts from the turn they are captured in a battle', () => {
+    let state = playing('carta')
+    state = { ...state, turn: 4 }
+    state = addOrder(state, { factionId: 'carta', from: FLUEN, to: AMBARIA, commander: ELWIN, knights: [ELWIN] })
+    const marching = startNextBattle(endStrategyPhase(state))
+    const battle = marching.march!.current!
+    const lost = resolveBattle(marching, battle.id, 'defender', [{ side: 'attacker', knightId: ELWIN, to: FLUEN, captured: true }])
+    expect(lost.characters[ELWIN]).toEqual({ cityId: AMBARIA, factionId: 'carta', prisoner: true, capturedTurn: 4 })
+  })
+
+  it('is forgotten once they are free', () => {
+    const state = debugImprison(playing('leonis'), CLARIS, AMBARIA)
+    expect(endStrategyPhase(state, always).characters[CLARIS]).toEqual({ cityId: null, factionId: 'carta' })
+  })
+
+  it('reads one held with no turn recorded as captured this turn', () => {
+    const state = holding({ ...createInitialState(['leonis']), turn: 7 }, AMBARIA, CLARIS)
+    expect(prisonerMonths(state, CLARIS)).toBe(1)
   })
 })

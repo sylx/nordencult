@@ -18,7 +18,7 @@ export const CHARACTER_TYPE_LABELS: Readonly<Record<CharacterType, string>> = {
   summon: '召喚',
 }
 
-export const RELATION_TYPES = ['father', 'mother', 'son', 'daughter', 'brother', 'sister', 'married', 'best_friend'] as const
+export const RELATION_TYPES = ['father', 'mother', 'son', 'daughter', 'brother', 'sister', 'married', 'best_friend', 'rival'] as const
 export type RelationType = (typeof RELATION_TYPES)[number]
 
 export const RELATION_LABELS: Readonly<Record<RelationType, string>> = {
@@ -30,6 +30,7 @@ export const RELATION_LABELS: Readonly<Record<RelationType, string>> = {
   sister: '姉妹',
   married: '配偶者',
   best_friend: '親友',
+  rival: 'ライバル',
 }
 
 export const STAT_KEYS = [
@@ -138,7 +139,7 @@ export function createCharacter(id: string): SourceCharacter {
 
 /**
  * 相手から見た関係。A の relation（相手 B が A の何か）を B から見ると、A が B の何かになる。
- * 父母・子・兄弟姉妹は A の性別で決める（未設定は男性として扱う）
+ * 父母・子・兄弟姉妹は A の性別で決める（未設定は男性として扱う）。配偶者・親友・ライバルは相手から見ても同じ
  */
 export function reverseRelation(relation: RelationType, gender: SourceCharacter['gender']): RelationType {
   const female = gender === 'female'

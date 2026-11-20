@@ -10,7 +10,7 @@ import { ownerOf, type FactionId, type GameState, type Phase } from '../game'
  * - characters, mercenaries, cities or factions added to the data: nothing to do (reconcile adds them to a save);
  * - anything that keeps growing (a history) goes under GameState.chronicle, which the rules never read.
  */
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 
 export const SAVE_FORMAT = 'nordencult-save'
 

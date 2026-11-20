@@ -5,7 +5,7 @@ import {
   INITIAL_MORALE, invadeFromProblem, invasionTargets, MAX_SOLDIERS, neighbours, orderProblem, readPlayerFactions,
   resolveBattle, retreatCities, seasonOf, soldiersLeft, startNextBattle, turnOrder, unitAbilities, type ArmyUnit,
   decideInvasion, defaultUnitType, defenseKnights, defenseProblem, factionPower, finishEntry, formDefense, isPlayerTurn,
-  addMoveOrder, dismissEvent, setOfficers, type InvasionOrder, type BattleSurvivor,
+  addMoveOrder, dismissEvent, isRuler, rulerOf, setOfficers, type InvasionOrder, type BattleSurvivor,
   type BattleRetreat, type BattleWipeout, type GameState,
 } from '.'
 import { playing } from './testing'
@@ -335,7 +335,7 @@ describe('battle results', () => {
     // Every neighbour of アンバリア but フルーエン is someone else's
     let state = invadeAmbaria()
     state = { ...state, cityOwners: { ...state.cityOwners, [VERSTA]: 'taurus' } }
-    const head = Object.keys(state.characters).find((id) => CHARACTER_MAP[id].isPatriarch && state.characters[id].factionId === 'leonis')!
+    const head = rulerOf(state, 'leonis')!
     const capital = state.characters[head].cityId!
     const troops = state.cities[capital].troops
     state = fight('attacker', state)
@@ -403,7 +403,7 @@ describe('battle results', () => {
     ]
     const marching = startNextBattle(endStrategyPhase(invadeAmbaria()))
     const state = resolveBattle(marching, marching.march!.current!.id, 'defender', [], null, wipeouts)
-    expect(state.characters['015']).toEqual({ cityId: AMBARIA, factionId: 'carta', prisoner: true })
+    expect(state.characters['015']).toEqual({ cityId: AMBARIA, factionId: 'carta', prisoner: true, capturedTurn: 1 })
     expect(state.lastBattle?.prisoners).toEqual([{ characterId: '015', cityId: AMBARIA }])
     expect(state.lastBattle!.moves.filter((m) => m.characterId === '015' || m.characterId === '016')).toEqual([
       { characterId: '016', kind: 'return', from: FLUEN, to: FLUEN },
@@ -668,7 +668,7 @@ describe('soldiers and defense', () => {
     expect(troops(taken, AMBARIA)).toBe(troops(marching, AMBARIA) + 500)
     expect(taken.cities[AMBARIA].storedSupplies).toBe(marching.cities[AMBARIA].storedSupplies)
     // Prisoners of the attacker, held in the city
-    expect(taken.characters['013']).toEqual({ cityId: AMBARIA, factionId: 'leonis', prisoner: true })
+    expect(taken.characters['013']).toEqual({ cityId: AMBARIA, factionId: 'leonis', prisoner: true, capturedTurn: 1 })
     expect(taken.lastBattle?.prisoners.map((p) => p.cityId)).toEqual(AMBARIA_KNIGHTS.map(() => AMBARIA))
     expect(taken.characters['015']).toMatchObject({ cityId: AMBARIA, factionId: 'carta' })
   })
@@ -802,6 +802,10 @@ describe('the head of a faction and its fall', () => {
       id: expect.any(String), kind: 'factionDestroyed', turn: 1, factionId: 'sede', cityId: ASHDAR, by: 'leonis', knights,
     }])
     expect(turnOrder(fallen)).not.toContain('sede')
+    // It has no head any more, nor do its knights lead as one
+    expect(rulerOf(start, 'sede')).toBeDefined()
+    expect(rulerOf(fallen, 'sede')).toBeUndefined()
+    expect(knights.some((id) => isRuler(fallen, id))).toBe(false)
     // The march waits until the event is told
     expect(startNextBattle(fallen)).toMatchObject({ turn: 2 })
     const told = dismissEvent(fallen, fallen.events[0].id)

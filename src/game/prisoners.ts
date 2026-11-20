@@ -55,7 +55,17 @@ export function runEscapes(state: GameState, random: () => number = Math.random)
 }
 
 /**
- * Debugging: the knight held prisoner in `cityId`, as if captured there: they leave their assignment in the city they
+ * How long a prisoner has been held, in months: 1 in the turn they were captured, 2 the next … (「捕縛から N ヶ月目」).
+ * 0 for one not held prisoner
+ */
+export function prisonerMonths(state: GameState, characterId: CharacterId): number {
+  const character = state.characters[characterId]
+  if (!character?.prisoner) return 0
+  return Math.max(1, state.turn - (character.capturedTurn ?? state.turn) + 1)
+}
+
+/**
+ * Debugging: the knight held prisoner in `cityId`, as if captured there this turn: they leave their assignment in the city they
  * served in, keep their faction (none for one serving nobody) and take off what they wear (releaseEquipment); a summoned
  * unit is never held prisoner: it is gone (releaseSummons). The caller checks they may be (not a mercenary,
  * not away on a movement, the city another faction's)
@@ -66,5 +76,5 @@ export function debugImprison(state: GameState, characterId: CharacterId, cityId
   const cities = served && !before.prisoner
     ? { ...state.cities, [before.cityId!]: { ...served, assignments: withoutAssignee(served.assignments, characterId) } }
     : state.cities
-  return releaseSummons(releaseEquipment({ ...state, cities, characters: { ...state.characters, [characterId]: { cityId, factionId: before?.factionId ?? null, prisoner: true } } }))
+  return releaseSummons(releaseEquipment({ ...state, cities, characters: { ...state.characters, [characterId]: { cityId, factionId: before?.factionId ?? null, prisoner: true, capturedTurn: state.turn } } }))
 }

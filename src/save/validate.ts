@@ -90,6 +90,16 @@ export function saveProblems(state: GameState): string[] {
     if (c.roaming !== undefined) city(c.roaming, `騎士 ${id}`)
   }
   for (const id of Object.keys(state.summons)) character(id, '召喚ユニット')
+  for (const [factionId, id] of Object.entries(state.rulers)) {
+    faction(factionId, '君主')
+    character(id, `${factionId} の君主`)
+  }
+  for (const order of state.prisonerOrders) {
+    faction(order.factionId, `捕虜の予約 ${order.id}`)
+    character(order.prisoner, `捕虜の予約 ${order.id}`)
+    if (order.kind === 'persuade') character(order.persuader, `捕虜の予約 ${order.id}`)
+  }
+  for (const factionId of state.pendingSuccession) faction(factionId, '後継者の選択')
   for (const id of Object.keys(state.mercenaries)) if (!CHARACTER_MAP[id]?.mercenaryInfo) add(`傭兵 ${id} はデータにありません`)
   for (const [factionId, items] of Object.entries(state.relics)) {
     faction(factionId, '遺物')
@@ -146,6 +156,7 @@ export function reconcile(state: GameState): GameState {
   const initial = createInitialState(state.playerFactions)
   const missing = (record: object, from: object) => Object.keys(from).some((id) => !(id in record))
   const records = ['characters', 'mercenaries', 'cities', 'gold', 'research', 'relics', 'mercenaryStanding'] as const
+  // A faction the state has no head of may have been destroyed; only one new to the data (not in gold) gets its head
   if (!records.some((key) => missing(state[key], initial[key]))) return state
 
   const cityOwners = { ...state.cityOwners }
@@ -173,5 +184,12 @@ export function reconcile(state: GameState): GameState {
     research: withMissing(state.research, initial.research),
     relics: withMissing(state.relics, initial.relics),
     mercenaryStanding: withMissing(state.mercenaryStanding, initial.mercenaryStanding),
+    rulers: { ...newHeads(state, initial, characters), ...state.rulers },
   }
+}
+
+/** The heads of the factions new to the data (the state has no gold of), those of them in place in the state */
+function newHeads(state: GameState, initial: GameState, characters: Readonly<Record<string, CharacterState>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(initial.rulers)
+    .filter(([factionId, id]) => !(factionId in state.gold) && characters[id]?.factionId === factionId))
 }

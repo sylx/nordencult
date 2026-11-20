@@ -48,8 +48,15 @@ export interface CharacterImageInfo {
   faceRect: { x: number; y: number; width: number; height: number }
 }
 
-interface Relation {
-  relation: 'father' | 'mother' | 'son' | 'daughter' | 'brother' | 'sister' | 'married' | 'best_friend'
+/**
+ * What the other character is to this one (父, 息子, 兄弟, 配偶者, 親友, ライバル …). Both of them have it, seen from
+ * their side: father/mother ↔ son/daughter, brother/sister ↔ brother/sister by gender; married, best_friend and rival
+ * are the same seen from either side (norden-data's reverseRelation)
+ */
+export type RelationType = 'father' | 'mother' | 'son' | 'daughter' | 'brother' | 'sister' | 'married' | 'best_friend' | 'rival'
+
+export interface Relation {
+  relation: RelationType
   characterId: string
 }
 

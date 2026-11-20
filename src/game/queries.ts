@@ -1,4 +1,3 @@
-import { CHARACTER_MAP } from '../data/character'
 import { INDIRECT_UNIT_TYPES, UNIT_TYPE_MAP } from '../data/unitTypes'
 import { MAX_SOLDIERS, MAX_UNITS, defaultUnitType, hasOwnSoldiers, isMercenary, ownSoldiers, unitTypesOf } from './army'
 import { isSummon } from './summons/character'
@@ -9,6 +8,16 @@ import { CITY_IDS, FACTION_IDS, areNeighbours, neighbours } from './world'
 
 /** The faction of a city; undefined when neutral */
 export const ownerOf = (state: GameState, cityId: CityId): FactionId | undefined => state.cityOwners[cityId]
+
+/** The head of a faction (君主), or undefined (a faction destroyed has none) */
+export const rulerOf = (state: GameState, factionId: FactionId | null | undefined): CharacterId | undefined =>
+  (factionId ? state.rulers[factionId] : undefined)
+
+/** A character the head (君主) of the faction they belong to (serving it, or held prisoner from it) */
+export function isRuler(state: GameState, characterId: CharacterId): boolean {
+  const factionId = state.characters[characterId]?.factionId
+  return factionId != null && state.rulers[factionId] === characterId
+}
 
 /** A faction the player plays */
 export const isPlayerFaction = (state: GameState, factionId: FactionId | null | undefined) =>
@@ -186,8 +195,8 @@ export const governorOf = (state: GameState, cityId: CityId): CharacterId | unde
  * Who must lead an invasion they join: 君主 (1); 0 for anyone else, 領主 included.
  * The commander of an invasion is a knight of its highest rank.
  */
-export function commandRank(_state: GameState, id: CharacterId): number {
-  return CHARACTER_MAP[id]?.isPatriarch ? 1 : 0
+export function commandRank(state: GameState, id: CharacterId): number {
+  return isRuler(state, id) ? 1 : 0
 }
 
 /** Who can lead an army (軍団長): anyone but a mercenary and a summoned unit */

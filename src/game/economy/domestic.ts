@@ -6,7 +6,7 @@ import { TECH_MAP } from '../../data/techs'
 import { hasOwnSoldiers, isMercenary, mixMorale } from '../army'
 import { isSummon } from '../summons/character'
 import { GameRuleError } from '../errors'
-import { engagementOf, ownerOf } from '../queries'
+import { engagementOf, isRuler, ownerOf } from '../queries'
 import { addRelic, facilityRelics, freeFacilityRelic, withRelicItem } from '../relics/box'
 import type { AssignmentRole, CharacterId, CityAssignments, CityId, CityState, FundedRole, GameState, OfficerRole, RelicItem } from '../types'
 import { AFFAIRS_BUDGET_LIMIT, OFFICERS_PER_ROLE, RECRUIT_GOLD } from './balance'
@@ -93,7 +93,7 @@ export const withGovernor = (assignments: CityAssignments, governor: CharacterId
 /** Why the city's lord cannot be replaced, or null: 君主 stays the lord of the city they are in, having become it on arriving */
 export function lordChangeProblem(state: GameState, cityId: CityId): string | null {
   const governor = state.cities[cityId]?.assignments.governor
-  return governor && CHARACTER_MAP[governor]?.isPatriarch ? '君主のいる都市の領主は交代できません' : null
+  return governor && isRuler(state, governor) ? '君主のいる都市の領主は交代できません' : null
 }
 
 export function assignmentProblem(state: GameState, cityId: CityId, characterId: CharacterId, role: AssignmentRole): string | null {

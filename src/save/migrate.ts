@@ -1,3 +1,4 @@
+import { initialRulers } from '../game'
 import { SAVE_VERSION, type Parsed } from './format'
 
 /**
@@ -20,8 +21,27 @@ import { SAVE_VERSION, type Parsed } from './format'
  */
 export type Migration = (state: Record<string, unknown>) => Record<string, unknown>
 
+type RawCharacter = { factionId: string | null; prisoner?: boolean; capturedTurn?: number }
+
+/**
+ * 1 → 2 (M011 捕虜の扱い): the heads of the factions (君主) are state (rulers), made from the character data as a new
+ * game makes them (a faction destroyed has none); a prisoner was captured this turn (「捕縛から 1ヶ月目」); no releases nor
+ * persuasions ordered, no successor to choose
+ */
+const toV2: Migration = (state) => {
+  const characters = state.characters as Record<string, RawCharacter>
+  const turn = state.turn as number
+  return {
+    ...state,
+    rulers: initialRulers(characters),
+    characters: Object.fromEntries(Object.entries(characters).map(([id, c]) => [id, c.prisoner ? { ...c, capturedTurn: turn } : c])),
+    prisonerOrders: [],
+    pendingSuccession: [],
+  }
+}
+
 /** MIGRATIONS[n - 1] takes a state of version n to version n + 1: as many as SAVE_VERSION - 1 */
-export const MIGRATIONS: readonly Migration[] = []
+export const MIGRATIONS: readonly Migration[] = [toV2]
 
 /** The state of a save of `version` brought up to the version after the last of `migrations` (SAVE_VERSION) */
 export function migrate(state: Record<string, unknown>, version: number, migrations: readonly Migration[] = MIGRATIONS): Parsed<Record<string, unknown>> {

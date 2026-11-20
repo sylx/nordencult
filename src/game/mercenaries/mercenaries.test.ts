@@ -4,7 +4,7 @@ import {
   addMoveOrder, addOrder, addTransportOrder, assignmentProblem, availableKnights, BALANCE, charactersIn, citiesOf, contractPrice, createInitialState,
   dealingsOf, decideRenewal, defaultUnitType, defenderArmy, defenseKnights, defenseProblem, dismissMercenary, dismissProblem, endFactionTurn,
   finishEntry, formDefense, hireMercenary, hireOfferProblem, hireProblem, hiredMercenaries, invadeFromProblem, isRecovering, leadingKnight, MAX_SOLDIERS, mercenaryCityProblem, mercenaryFees, mercenaryMarket,
-  mercenaryRank, mercenaryReach, moveOrderProblem, neighbours, orderProblem, prideProblem, rejoinCity, renewalPrice, renewalProblem, resolveBattle, runEconomy, runMovements, runRoaming,
+  mercenaryRank, mercenaryReach, moveOrderProblem, neighbours, orderProblem, prideProblem, rejoinCity, rulerOf, renewalPrice, renewalProblem, resolveBattle, runEconomy, runMovements, runRoaming,
   soldiersLeft, startNextBattle, successorLord, transportOrderProblem, treasuryForecast, unitTypesOf,
   type ArmyUnit, type BattleSurvivor, type GameState, type Movement,
 } from '..'
@@ -571,8 +571,7 @@ describe('knights with nowhere to retreat to', () => {
     const cut = { ...state, cityOwners: { ...state.cityOwners, [VERSTA]: 'taurus' } }
     return startNextBattle(endStrategyPhase(addOrder(cut, { factionId: 'carta', from: FLUEN, to: AMBARIA, commander: '015', knights: ['015'] })))
   }
-  const headOf = (state: GameState, factionId: string) =>
-    Object.keys(state.characters).find((id) => CHARACTER_MAP[id].isPatriarch && state.characters[id].factionId === factionId)!
+  const headOf = (state: GameState, factionId: string) => rulerOf(state, factionId)!
 
   it('go to the nearest city of their faction when the head of it is held prisoner', () => {
     const marching = stranded()
@@ -640,7 +639,7 @@ describe('放浪', () => {
       { side: 'defender', knightId: first, captured: false, to: null }, { side: 'defender', knightId: second, captured: true, to: null },
     ])
     expect(fallen.characters[first]).toEqual({ cityId: null, factionId: null, roaming: 'P000', grudge: 'leonis' })
-    expect(fallen.characters[second]).toEqual({ cityId: 'P000', factionId: null, prisoner: true })
+    expect(fallen.characters[second]).toEqual({ cityId: 'P000', factionId: null, prisoner: true, capturedTurn: 1 })
     expect(fallen.lastBattle?.moves).toContainEqual(expect.objectContaining({ characterId: first, kind: 'wander' }))
   })
 

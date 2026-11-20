@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { addOrder, createGameStore, createInitialState, endFactionTurn, isMercenary, prisonersIn, researchOf, startConstruction, startNextBattle, wanderer, type GameStore } from '../game'
 import { playing } from '../game/testing'
-import { memoryStorage } from '../save'
+import { memoryStorage, SAVE_VERSION } from '../save'
 import { setDialogueStarter } from '../scenes/playDialogue'
 import { DEBUG_COMMANDS, type DebugContext } from './commands'
 import { LineEditor } from './lineEditor'
@@ -273,7 +273,7 @@ describe('commands', () => {
     expect(() => run(`knight imprison 015 ${served}`)).toThrow(DebugError)
     expect(() => run('knight imprison 042 P004')).toThrow(DebugError)
     expect(run('knight imprison 015 P004')[0]).toContain('捕虜にした')
-    expect(store.getState().characters['015']).toEqual({ cityId: 'P004', factionId: 'carta', prisoner: true })
+    expect(store.getState().characters['015']).toEqual({ cityId: 'P004', factionId: 'carta', prisoner: true, capturedTurn: 1 })
     expect(prisonersIn(store.getState(), 'P004')).toEqual(['015'])
     const { governor, officers } = store.getState().cities[served].assignments
     expect([governor, ...Object.values(officers).flat()]).not.toContain('015')
@@ -326,7 +326,7 @@ describe('commands', () => {
     expect(run('save list')[0]).toBe('セーブはありません')
     run('gold set 4321')
     expect(run('save write slot-03')[0]).toContain('slot-03 に保存した')
-    expect(run('save list').join('\n')).toMatch(/slot-03\s+1\s+1\s/)
+    expect(run('save list').join('\n')).toMatch(new RegExp(`slot-03\\s+${SAVE_VERSION}\\s+1\\s`))
     run('gold set 5')
     expect(run('save load slot-03')).toEqual(['slot-03 を読み込んだ（第1ターン）'])
     expect(store.getState().gold.carta).toBe(4321)
