@@ -1,5 +1,8 @@
 import { CHARACTER_MAP } from '../../data/character'
-import type { AffairsResult, CityId, CityLogLine, CityRecord, CityState } from '../types'
+import { MAX_MORALE } from '../army'
+import type {
+  AffairsResult, CityChange, CityChangePart, CityEconomy, CityId, CityLogLine, CityRecord, CityState, ConstructionWork,
+} from '../types'
 import {
   GROWTH_COEF_COMMERCE, GROWTH_COEF_PRODUCTION, POP_GROWTH_COEF_MARKET, POP_GROWTH_COEF_PRODUCTION, POP_GROWTH_FACILITY_BASE,
   POP_GROWTH_GOVERNOR_DIVISOR,
@@ -81,5 +84,94 @@ export function explainCity(
     populationLine(before, after, growth),
     effectiveLine('market', output, next),
     effectiveLine('production', output, next),
+  ]
+}
+
+/** e.g. +4, -12, ±0 */
+const signed = (value: number) => (value === 0 ? '±0' : `${value > 0 ? '+' : ''}${num(value)}`)
+
+/** Where the 生産 went instead of the store */
+const WORK_INTO: Readonly<Record<ConstructionWork['kind'], string>> = { building: '建設へ', relicRepair: '修復へ', relicProduction: '製造へ' }
+
+/**
+ * What an economy run changed of a city's numbers the domestic affairs move, and what changed each, for the player
+ * (the domestic screen: 前ターンの変化). The arguments are those of explainCity
+ */
+export function explainChanges(
+  cityId: CityId, before: CityState, after: CityState, output: CityOutput, affairs: CityEconomy['affairs'], growth: PopulationGrowth,
+  tech?: BuildingBonus,
+): CityChange[] {
+  const next = outputOf(after, cityId, tech)
+  const officers = (role: 'commerce' | 'production' | 'recruitment', gain: (value: number) => string): CityChangePart[] => {
+    const result = affairs[role]
+    if (result) return [{ label: `担当官（金 ${num(result.spent)}）`, value: gain(result.gain) }]
+    return output.officers[role] > 0 ? [{ label: '担当官', value: '予算なし' }] : []
+  }
+  // The base the officers raised, then what the lord's, the buildings' and the technologies' bonuses make of the rest
+  const effective = (stat: 'market' | 'production', role: 'commerce' | 'production'): CityChange => {
+    const rest = next[stat] - output[stat] - (affairs[role]?.gain ?? 0)
+    return {
+      stat,
+      before: output[stat],
+      after: next[stat],
+      parts: [
+        ...officers(role, (gain) => `基礎 ${signed(gain)}`),
+        ...(rest !== 0 ? [{ label: '領主・施設・技術の効果', value: signed(rest) }] : []),
+      ],
+    }
+  }
+
+  const lord = after.assignments.governor ? CHARACTER_MAP[after.assignments.governor] : undefined
+  const whole = (value: number) => num(Math.round(value))
+  const population: CityChange = {
+    stat: 'population',
+    before: before.population,
+    after: after.population,
+    parts: [
+      {
+        label: `経済（商業 ${num(after.market)}×${POP_GROWTH_COEF_MARKET} + 生産 ${num(after.production)}×${POP_GROWTH_COEF_PRODUCTION}）`,
+        value: `+${whole(growth.economy)}`,
+      },
+      { label: `施設（${after.buildings.length}件×${POP_GROWTH_FACILITY_BASE}）`, value: `+${whole(growth.facilities)}` },
+      { label: lord ? `領主（${lord.name}）` : '領主（不在）', value: `×${growth.governor.toFixed(2)}` },
+      ...(growth.buildingPct ? [{ label: '人口の伸び（施設の効果）', value: `×${(1 + growth.buildingPct).toFixed(2)}` }] : []),
+    ],
+  }
+
+  // The soldiers train, then the recruits join them at the recruits' morale (growCity)
+  const recruits = affairs.recruitment?.gain ?? 0
+  const trained = Math.min(MAX_MORALE, before.troopMorale + output.training)
+  const morale: CityChange = {
+    stat: 'troopMorale',
+    before: before.troopMorale,
+    after: after.troopMorale,
+    parts: [
+      before.troops > 0 ? { label: '訓練', value: signed(trained - before.troopMorale) } : { label: '訓練', value: '兵がいない' },
+      ...(recruits > 0
+        ? [{ label: `新兵 ${num(recruits)} の合流（練度 ${output.recruitMorale}）`, value: signed(after.troopMorale - trained) }]
+        : []),
+    ],
+  }
+
+  // 生産 goes into the work (up to what completes it, the rest into the store), or into the store
+  const work = before.construction && !before.construction.paused ? before.construction : null
+  const invested = work ? Math.min(output.production, Math.max(0, work.requiredSupplies - work.investedSupplies)) : 0
+  const supplies: CityChange = {
+    stat: 'storedSupplies',
+    before: before.storedSupplies,
+    after: after.storedSupplies,
+    parts: [
+      { label: '生産', value: `+${num(output.production)}` },
+      ...(work ? [{ label: WORK_INTO[work.work.kind], value: signed(-invested) }] : []),
+    ],
+  }
+
+  return [
+    population,
+    effective('market', 'commerce'),
+    effective('production', 'production'),
+    { stat: 'troops', before: before.troops, after: after.troops, parts: officers('recruitment', (gain) => `+${num(gain)}`) },
+    morale,
+    supplies,
   ]
 }

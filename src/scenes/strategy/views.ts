@@ -3,8 +3,8 @@ import { basicAttack, basicDefense, mightFor } from '@norden/battle-runtime'
 import { ATTACK_DEFS } from '@norden/battle-runtime/rules'
 import type { UnitType } from '@norden/map-runtime/core/units'
 import type {
-  BuildOptionView, BuildingView, CityStatView, EquipCandidateView, EquippedRelicView, EquipOptionView, CityView, ConstructionView, DomesticBudgetsView, DomesticOfficerRole, DomesticOfficersView, EventDetail, FactionResearchSummaryView,
-  FactionSummaryView, FactionView, InvasionAssignment, KnightView, MercenaryContractView, MercenaryMark, MercenaryOfferView, PopulationGrowthView, RelicOptionView, RelicProductionView, RelicView, SpriteImage, SummonView, TechView, TurnView, UnitTypeView,
+  BuildOptionView, BuildingView, CityStatView, DomesticChangesView, EquipCandidateView, EquippedRelicView, EquipOptionView, CityView, ConstructionView, DomesticBudgetsView, DomesticOfficerRole, DomesticOfficersView, EventDetail, FactionResearchSummaryView,
+  FactionSummaryView, FactionView, InvasionAssignment, KnightView, MercenaryContractView, MercenaryMark, MercenaryOfferView, PopulationGrowthView, RelicOptionView, RelicProductionView, RelicView, SpriteImage, StatChangeView, SummonView, TechView, TurnView, UnitTypeView,
 } from 'norden-ui'
 import type { MapCity, MapSeason, PlaceType } from 'norden-strategy'
 import buildingSheet from '../../assets/buildings.webp'
@@ -28,7 +28,7 @@ import {
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
   MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
   turnsToNextTier, unitAbilities, unitTypesOf, viewFaction, type CityConstruction, type CityLogStat,
-  type BattleReport, type GameEvent, type GameState, type RelicItem, type RelicWork, type Season,
+  type BattleReport, type CityChangeStat, type GameEvent, type GameState, type RelicItem, type RelicWork, type Season,
 } from '../../game'
 
 /** The game state turned into the view types norden-ui's screens draw */
@@ -372,6 +372,23 @@ export function cityView(game: GameState, id: string): CityView {
  * The domestic screen's bars: 商業・生産 with the governor's and the buildings' shares stacked on the city's base
  * (which the officers raise), the soldiers' 練度 with its training, and the morale of new recruits with the buildings' share
  */
+/**
+ * How the economy run starting this turn changed one of the city's numbers, and why (前ターンの変化), for the
+ * domestic screen; none before the first run, or from a save made before the runs kept it
+ */
+function changeOf(game: GameState, cityId: string, stat: CityChangeStat): StatChangeView | undefined {
+  if (game.lastEconomy?.turn !== game.turn) return undefined
+  const change = game.lastEconomy.cities[cityId]?.changes?.find((line) => line.stat === stat)
+  return change && { delta: change.after - change.before, parts: change.parts }
+}
+
+/** The changes since the last turn of the domestic screen's figures (人口・備蓄物資・兵力) */
+export const domesticChanges = (game: GameState, cityId: string): DomesticChangesView => ({
+  population: changeOf(game, cityId, 'population'),
+  supplies: changeOf(game, cityId, 'storedSupplies'),
+  troops: changeOf(game, cityId, 'troops'),
+})
+
 export function domesticStats(game: GameState, cityId: string): CityStatView[] {
   const output = cityOutput(game, cityId)
   const buildings = game.cities[cityId].buildings
@@ -391,6 +408,7 @@ export function domesticStats(game: GameState, cityId: string): CityStatView[] {
         { label: '施設', value: value - base - fromGovernor, source: 'building' as const, details: details(kind) },
       ],
       ...(affairs && { notes: [affairs.spend[1] > 0 ? `担当官: 基礎 ${range(affairs.gain)}/ターン` : '担当官: 予算なし'] }),
+      change: changeOf(game, cityId, role === 'commerce' ? 'market' : 'production'),
     }
   }
   return [
@@ -399,6 +417,7 @@ export function domesticStats(game: GameState, cityId: string): CityStatView[] {
     {
       label: '練度', kind: 'morale', value: game.cities[cityId].troopMorale, max: MAX_MORALE,
       notes: [output.training > 0 ? `訓練 +${output.training}/ターン` : '兵がいないため訓練なし', ...details('trainingPct')],
+      change: changeOf(game, cityId, 'troopMorale'),
     },
     {
       label: '新兵の練度', kind: 'morale', value: output.recruitMorale, max: MAX_MORALE, base: BALANCE.RECRUIT_MORALE,

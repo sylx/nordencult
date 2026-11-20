@@ -24,6 +24,23 @@ export interface CityStatView {
   boosts?: readonly StatBoostView[]
   /** Further lines for its tooltip, e.g. 訓練 +3/ターン */
   notes?: readonly string[]
+  /** How it changed since the last turn (the domestic affairs of the turn's start), and why */
+  change?: StatChangeView
+}
+
+/** How a number of a city changed since the last turn (前ターンの変化) and what changed it: the domestic screen plays it out */
+export interface StatChangeView {
+  /** The change, added up to the value shown now (the screen grows the number from value - delta to value) */
+  delta: number
+  /** What made it up, e.g. { label: '担当官（金 120）', value: '基礎 +4' } */
+  parts?: readonly { label: string; value: string }[]
+}
+
+/** The changes since the last turn of the figures of the domestic screen beside the bars */
+export interface DomesticChangesView {
+  population?: StatChangeView
+  supplies?: StatChangeView
+  troops?: StatChangeView
 }
 
 /** A city's population growth next turn (a forecast), for the domestic screen */

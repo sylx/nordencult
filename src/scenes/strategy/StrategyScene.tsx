@@ -25,7 +25,7 @@ import { useScene } from '../sceneContext'
 import { OrderList } from './OrderList'
 import { useStrategyLayout } from './uiLayout'
 import {
-  UNIT_TYPE_VIEWS, budgetsView, buildOptions, cityName, cityView, dateLabel, domesticStats, factionSummary, factionView, knightView, knightsLabel, mapSeason,
+  UNIT_TYPE_VIEWS, budgetsView, buildOptions, cityName, cityView, dateLabel, domesticChanges, domesticStats, factionSummary, factionView, knightView, knightsLabel, mapSeason,
   equipCandidatesView, equipOptionsView, eventView, mapCities, mercenaryContracts, mercenaryOffers, officerEffects, officersView, phaseLabel, populationGrowthView, relicOptions, relicProductionsView, relicsView, researchPerTurn, researchPointDetails, techsView,
   transportKnightView, turnView, unitPower,
 } from './views'
@@ -203,6 +203,10 @@ export default function StrategyScene() {
     sounded.current = eventId
     playSe(eventSound)
   }, [ready, announcing, eventId, eventSound])
+
+  // The cities whose domestic screen has played out the changes since the last turn ('<turn>:<city>'): only the
+  // first opening of a turn plays them. Not saved: a reload plays them again
+  const grownShown = useRef(new Set<string>())
 
   // Ordering belongs to the player's turn
   useEffect(() => {
@@ -607,6 +611,9 @@ export default function StrategyScene() {
             gold={game.gold[faction]}
             populationGrowth={populationGrowthView(game, cityId)}
             stats={domesticStats(game, cityId)}
+            changes={domesticChanges(game, cityId)}
+            playGrowth={!grownShown.current.has(`${game.turn}:${cityId}`)}
+            onGrowthPlayed={() => grownShown.current.add(`${game.turn}:${cityId}`)}
             onBuild={(buildingId) => update((s) => startConstruction(s, cityId, buildingId))}
             onRelicWork={({ kind, id }) => update((s) => (kind === 'relicRepair' ? startRelicRepair(s, cityId, id) : startRelicProduction(s, cityId, id)))}
             onDemolish={(buildingId) => update((s) => demolishBuilding(s, cityId, buildingId))}

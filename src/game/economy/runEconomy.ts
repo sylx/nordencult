@@ -12,7 +12,7 @@ import { runResearch } from '../research/runResearch'
 import { CITY_IDS, FACTION_IDS } from '../world'
 import { AFFAIRS_BUDGET_MAX, AFFAIRS_BUDGET_MIN, SALARY } from './balance'
 import { withCityNumbers } from '../chronicle'
-import { cityRecord, explainCity } from './cityLog'
+import { cityRecord, explainChanges, explainCity } from './cityLog'
 import { affairsGain, cityTechBonus, FUNDED_ROLES, officerTraining, outputOf, populationGrowth, tierOf, type BuildingBonus, type CityOutput, type PopulationGrowth } from './output'
 
 function snapshot(city: CityState, cityId: CityId, tech: BuildingBonus): CitySnapshot {
@@ -174,7 +174,8 @@ export function runEconomy(state: GameState, turn: number, random: () => number 
     const { city, events, affairs, growth, output } = grown[id]
     const tech = cityTechBonus(after, id)
     const log = explainCity(id, before, city, output, affairs, growth, tech)
-    reports[id] = { before: snapshot(before, id, output.tech), after: snapshot(city, id, tech), affairs, events, log }
+    const changes = explainChanges(id, before, city, output, affairs, growth, tech)
+    reports[id] = { before: snapshot(before, id, output.tech), after: snapshot(city, id, tech), affairs, events, log, changes }
     const happened = events.flatMap((event): CityChronicleEvent[] => (
       event.kind === 'buildingCompleted' ? [{ turn, kind: event.kind, buildingId: event.buildingId }]
         : event.kind === 'tierUp' ? [{ turn, kind: event.kind, tier: event.tier }] : []))

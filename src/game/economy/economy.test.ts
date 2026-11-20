@@ -254,6 +254,55 @@ describe('economy run', () => {
     expect(cityRecords(runEconomy(next, 3), FLUEN).map((r) => r.turn)).toEqual([1, 2, 3])
   })
 
+  it('tells the player what changed each number the domestic affairs move, and why', () => {
+    let state = assign(playing('carta'), FLUEN, '016', 'commerce')
+    state = setAffairsBudget(state, FLUEN, 'commerce', 200)
+    state = withCity(startConstruction(state, FLUEN, 'market'), FLUEN, { troops: 300, troopMorale: 40 })
+    const next = runEconomy(state, 2, () => 0)
+    const report = next.lastEconomy!.cities[FLUEN]
+    const change = (stat: string) => report.changes!.find((c) => c.stat === stat)!
+    expect(report.changes!.map((c) => c.stat)).toEqual(['population', 'market', 'production', 'troops', 'troopMorale', 'storedSupplies'])
+    // Each from the numbers before the run to those after
+    expect(change('population')).toMatchObject({ before: state.cities[FLUEN].population, after: next.cities[FLUEN].population })
+    expect(change('market')).toMatchObject({ before: cityOutput(state, FLUEN).market, after: cityOutput(next, FLUEN).market })
+    expect(change('troopMorale')).toMatchObject({ before: 40, after: next.cities[FLUEN].troopMorale })
+    expect(change('storedSupplies')).toMatchObject({ before: state.cities[FLUEN].storedSupplies, after: next.cities[FLUEN].storedSupplies })
+    // The officers' raise of the base, and the bonuses on the rest
+    const { spent, gain } = report.affairs.commerce!
+    const market = change('market')
+    expect(market.parts[0]).toEqual({ label: `担当官（金 ${spent}）`, value: `基礎 +${gain}` })
+    const rest = market.after - market.before - gain
+    expect(market.parts.slice(1)).toEqual(rest ? [{ label: '領主・施設・技術の効果', value: `${rest > 0 ? '+' : ''}${rest}` }] : [])
+    expect(change('production').parts).toEqual([])
+    // 生産 went into the market being built, none into the store
+    const production = cityOutput(state, FLUEN).production
+    expect(change('storedSupplies').parts).toEqual([
+      { label: '生産', value: `+${production.toLocaleString('ja-JP')}` }, { label: '建設へ', value: `-${production.toLocaleString('ja-JP')}` },
+    ])
+    expect(change('troopMorale').parts).toEqual([{ label: '訓練', value: `+${next.cities[FLUEN].troopMorale - 40}` }])
+    expect(change('troops')).toMatchObject({ before: 300, after: 300, parts: [] })
+    expect(change('population').parts.map((p) => p.label)).toEqual([expect.stringMatching(/^経済/), expect.stringMatching(/^施設/), expect.stringMatching(/^領主/)])
+  })
+
+  it('tells the recruits joining and lowering the morale, and the officers with no budget', () => {
+    let state = assign(playing('carta'), FLUEN, '016', 'recruitment')
+    state = withCity(setAffairsBudget(state, FLUEN, 'recruitment', 500), FLUEN, { troops: 300, troopMorale: 90 })
+    const next = runEconomy(state, 2, () => 0)
+    const change = (stat: string) => next.lastEconomy!.cities[FLUEN].changes!.find((c) => c.stat === stat)!
+    const { spent, gain } = next.lastEconomy!.cities[FLUEN].affairs.recruitment!
+    expect(change('troops')).toEqual({ stat: 'troops', before: 300, after: 300 + gain, parts: [{ label: `担当官（金 ${spent}）`, value: `+${gain}` }] })
+    const trained = Math.min(MAX_MORALE, 90 + cityOutput(state, FLUEN).training)
+    expect(change('troopMorale').parts).toEqual([
+      { label: '訓練', value: `+${trained - 90}` },
+      { label: `新兵 ${gain} の合流（練度 ${cityOutput(state, FLUEN).recruitMorale}）`, value: `${next.cities[FLUEN].troopMorale - trained}` },
+    ])
+    // No construction: all the 生産 went into the store
+    expect(change('storedSupplies').parts).toEqual([{ label: '生産', value: `+${cityOutput(state, FLUEN).production.toLocaleString('ja-JP')}` }])
+    // The budget used up: the officers did nothing
+    expect(runEconomy(setAffairsBudget(next, FLUEN, 'recruitment', 0), 3).lastEconomy!.cities[FLUEN].changes!.find((c) => c.stat === 'troops')!.parts)
+      .toEqual([{ label: '担当官', value: '予算なし' }])
+  })
+
   it('spends what is left of a budget at most, and nothing without officers or budget', () => {
     let state = assign(playing('carta'), FLUEN, '016', 'commerce')
     state = setAffairsBudget(state, FLUEN, 'commerce', 30)

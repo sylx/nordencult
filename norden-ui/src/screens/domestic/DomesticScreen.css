@@ -38,7 +38,7 @@
 
 .norden-domestic-stat {
   display: grid;
-  grid-template-columns: 7.5em minmax(0, 1fr) 6.5em;
+  grid-template-columns: 7.5em minmax(0, 1fr) 4em 6.5em;
   align-items: center;
   gap: 10px;
 }
@@ -92,6 +92,59 @@
 .norden-domestic-stat-boost.is-none {
   color: var(--norden-text-faint);
   font-weight: 500;
+}
+
+/* The change since the last turn: ▲8 (up) or ▼3 (down), beside a bar or a figure's name */
+.norden-domestic-delta {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.norden-domestic-delta.is-up { color: var(--norden-text-good); }
+.norden-domestic-delta.is-down { color: var(--norden-text-bad); }
+
+.norden-domestic-figures dt .norden-domestic-delta { margin-left: 8px; }
+
+/* As the changes play: the ▲▼ pop in as the numbers start moving, and the bars and figures that moved light up */
+.norden-domestic-delta.is-played {
+  animation: norden-domestic-delta-pop 520ms cubic-bezier(.2, 1.6, .4, 1) 350ms both;
+}
+
+@keyframes norden-domestic-delta-pop {
+  from { opacity: 0; transform: translateY(6px) scale(.6); }
+  60% { opacity: 1; transform: translateY(-3px) scale(1.35); }
+  to { opacity: 1; transform: none; }
+}
+
+.norden-domestic-stat.is-played .norden-stat-bar-graphic,
+.norden-domestic-figures > div.is-played dd:first-of-type {
+  animation: norden-domestic-glow-up 1550ms ease-out both;
+}
+
+.norden-domestic-stat.is-played.is-down .norden-stat-bar-graphic,
+.norden-domestic-figures > div.is-played.is-down dd:first-of-type {
+  animation-name: norden-domestic-glow-down;
+}
+
+@keyframes norden-domestic-glow-up {
+  0%, 22% { filter: drop-shadow(0 2px 1px #38251030); }
+  40% { filter: drop-shadow(0 0 7px #b9e08fcc); }
+  to { filter: drop-shadow(0 2px 1px #38251030); }
+}
+
+@keyframes norden-domestic-glow-down {
+  0%, 22% { filter: drop-shadow(0 2px 1px #38251030); }
+  40% { filter: drop-shadow(0 0 7px #ff8a70cc); }
+  to { filter: drop-shadow(0 2px 1px #38251030); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .norden-domestic-delta.is-played,
+  .norden-domestic-stat.is-played .norden-stat-bar-graphic,
+  .norden-domestic-figures > div.is-played dd:first-of-type { animation: none; }
 }
 
 /* Breakdown of a stat, in a Tooltip */
@@ -162,6 +215,34 @@
   padding-top: 4px;
   border-top: 1px solid #b38d5260;
 }
+
+/* The change since the last turn, at the end of a stat's or a figure's tooltip */
+.norden-domestic-change-tip {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid #b38d5260;
+}
+
+.norden-domestic-change-tip:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.norden-domestic-change-tip strong {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 2px;
+  font-size: 13px;
+}
+
+.norden-domestic-change-tip strong b { font-variant-numeric: tabular-nums; }
+.norden-domestic-change-tip strong b.is-up { color: var(--norden-ink-good); }
+.norden-domestic-change-tip strong b.is-down { color: var(--norden-ink-bad); }
+.norden-domestic-change-tip .norden-domestic-stat-tip-rows { font-size: 12px; }
+
+.norden-domestic-figure-tip { margin: 0; }
 
 .norden-domestic-stat-tip-none {
   margin: 4px 0 0;

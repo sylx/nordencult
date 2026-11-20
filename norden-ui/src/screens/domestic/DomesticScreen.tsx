@@ -7,7 +7,7 @@ import BuildingDetailDialog from '../cityCommand/BuildingDetailDialog'
 import ConfirmDialog from '../../components/window/ConfirmDialog'
 import WindowFrame from '../../components/window/WindowFrame'
 import type {
-  BuildOptionView, BuildingView, CityStatView, CityView, ConstructionView, DomesticBudgetsView, DomesticFundedRole, DomesticOfficerRole,
+  BuildOptionView, BuildingView, CityStatView, CityView, ConstructionView, DomesticBudgetsView, DomesticChangesView, DomesticFundedRole, DomesticOfficerRole,
   DomesticOfficersView, KnightView, PopulationGrowthView, RelicOptionView,
 } from '../types'
 import DomesticOfficers, { ABILITY_LABELS, KnightFace, OFFICER_ROLES, OFFICERS_PER_ROLE, knightAbility, roleAptitude, weightsLabel } from './DomesticOfficers'
@@ -32,6 +32,15 @@ export interface DomesticScreenProps {
   populationGrowth?: PopulationGrowthView
   /** Bars at the top (e.g. 商業・生産・練度・新兵の練度) with the buildings' boosts stacked on them; city.stats when omitted */
   stats?: readonly CityStatView[]
+  /** How the population, soldiers and supplies changed since the last turn, and why (the bars' changes are in `stats`) */
+  changes?: DomesticChangesView
+  /**
+   * Play the changes since the last turn out as the screen opens (the numbers grow or fall to where they are now);
+   * read once, as the screen is first drawn. Otherwise they are only marked ▲▼
+   */
+  playGrowth?: boolean
+  /** The changes were played out: the host need not play them again (e.g. until the next turn) */
+  onGrowthPlayed?: () => void
   /** Start constructing a building in the active empty slot, or an upgrade over the building it replaces */
   onBuild?: (buildingId: string) => void
   /** Start repairing or producing a relic */
@@ -92,6 +101,9 @@ export default function DomesticScreen({
   gold,
   populationGrowth,
   stats = city.stats ?? [],
+  changes,
+  playGrowth,
+  onGrowthPlayed,
   onBuild,
   onRelicWork,
   onDemolish,
@@ -325,7 +337,11 @@ export default function DomesticScreen({
                     populationGrowth={populationGrowth}
                     tier={city.tier}
                     supplies={city.supplies}
+                    troops={city.troops}
                     gold={gold}
+                    changes={changes}
+                    playGrowth={playGrowth}
+                    onGrowthPlayed={onGrowthPlayed}
                   />
                 </div>
               </div>

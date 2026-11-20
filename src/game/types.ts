@@ -298,6 +298,29 @@ export interface CityEconomy {
   events: readonly EconomyEvent[]
   /** How the run changed the city's numbers, with the formulas (for checking the rules: the latest run's only are kept) */
   log: readonly CityLogLine[]
+  /**
+   * The same for the player (the domestic screen shows what grew or fell since the last turn, and why):
+   * every number the domestic affairs move, with what moved it. Omitted in a run of an older save
+   */
+  changes?: readonly CityChange[]
+}
+
+/** The numbers of a city the domestic affairs move turn by turn (market・production: the effective values) */
+export type CityChangeStat = 'population' | 'market' | 'production' | 'troops' | 'troopMorale' | 'storedSupplies'
+
+/** A number of a city an economy run changed (or left), and what changed it */
+export interface CityChange {
+  stat: CityChangeStat
+  before: number
+  after: number
+  /** What made up the change, in order, e.g. { label: '担当官（金 120）', value: '基礎 +4' } */
+  parts: readonly CityChangePart[]
+}
+
+export interface CityChangePart {
+  label: string
+  /** e.g. +4, -12, ×1.25, 予算なし */
+  value: string
 }
 
 export interface Chronicle {

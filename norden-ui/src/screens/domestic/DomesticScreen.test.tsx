@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { ConstructionView } from '../types'
@@ -295,6 +295,79 @@ describe('DomesticScreen', () => {
       <DomesticScreen city={{ id: 'P012', name: 'フルーエン', population: 900, tier: 1 }} populationGrowth={{ perTurn: 0, nextTier: { tier: 2, turns: null } }} onClose={vi.fn()} />,
     )
     expect(within(status).getByText('大きな街 まで 伸びなし')).toBeInTheDocument()
+  })
+
+  const grown = {
+    city: { id: 'P012', name: 'フルーエン', population: 11000, supplies: 440, troops: 350 },
+    stats: [
+      {
+        label: '商業', value: 506, max: 720, base: 440,
+        change: { delta: 8, parts: [{ label: '担当官（金 120）', value: '基礎 +4' }, { label: '領主・施設・技術の効果', value: '+4' }] },
+      },
+      { label: '練度', value: 60, max: 100, change: { delta: -5, parts: [{ label: '訓練', value: '+3' }, { label: '新兵 50 の合流（練度 20）', value: '-8' }] } },
+      { label: '生産', value: 300, max: 720, change: { delta: 0, parts: [] } },
+    ],
+    changes: {
+      population: { delta: 280, parts: [{ label: '経済', value: '+280' }] },
+      troops: { delta: 50, parts: [{ label: '担当官（金 100）', value: '+50' }] },
+      supplies: { delta: 0, parts: [{ label: '生産', value: '+300' }, { label: '建設へ', value: '-300' }] },
+    },
+  }
+
+  it('marks what changed since the last turn ▲▼, with what changed it in the tooltips', async () => {
+    render(<DomesticScreen city={grown.city} stats={grown.stats} changes={grown.changes} onClose={vi.fn()} />)
+    const status = screen.getByRole('region', { name: '都市の現状' })
+    expect(within(status).getByLabelText('前ターンから +8')).toHaveTextContent('▲8')
+    expect(within(status).getByLabelText('前ターンから -5')).toHaveTextContent('▼5')
+    expect(within(status).getByLabelText('前ターンから +280')).toHaveClass('is-up')
+    expect(within(status).getByLabelText('前ターンから +50')).toBeInTheDocument()
+    // No mark for what did not change, the numbers as they are now
+    expect(within(status).queryByLabelText(/前ターンから (±0|0)/)).not.toBeInTheDocument()
+    expect(within(status).getByText('11,000')).toBeInTheDocument()
+    expect(within(status).getByText('350')).toBeInTheDocument()
+
+    await userEvent.hover(within(status).getByRole('button', { name: '商業の内訳' }))
+    const tip = screen.getByRole('tooltip')
+    expect(within(tip).getByText('前ターンの変化')).toBeInTheDocument()
+    expect(within(tip).getByText('担当官（金 120）')).toBeInTheDocument()
+    expect(within(tip).getByText('基礎 +4')).toBeInTheDocument()
+    // The figures say it too
+    expect(within(status).getByText('440').parentElement).toHaveAttribute('aria-description', '前ターンの変化 ±0（生産 +300、建設へ -300）')
+  })
+
+  it('plays the changes out from where the numbers were, once as it opens', () => {
+    vi.useFakeTimers()
+    try {
+      const onGrowthPlayed = vi.fn()
+      const { rerender } = render(
+        <DomesticScreen city={grown.city} stats={grown.stats} changes={grown.changes} playGrowth onGrowthPlayed={onGrowthPlayed} onClose={vi.fn()} />,
+      )
+      const status = screen.getByRole('region', { name: '都市の現状' })
+      expect(onGrowthPlayed).toHaveBeenCalledOnce()
+      // From the last turn's numbers…
+      expect(within(status).getByText('10,720')).toBeInTheDocument()
+      expect(within(status).getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '498')
+      expect(within(status).getByRole('meter', { name: '練度' })).toHaveAttribute('aria-valuenow', '65')
+      expect(within(status).getByLabelText('前ターンから +8')).toHaveClass('is-played')
+      // …to this turn's
+      act(() => vi.advanceTimersByTime(3000))
+      expect(within(status).getByText('11,000')).toBeInTheDocument()
+      expect(within(status).getByText('350')).toBeInTheDocument()
+      expect(within(status).getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '506')
+      expect(within(status).getByRole('meter', { name: '練度' })).toHaveAttribute('aria-valuenow', '60')
+      // Read once: asking again later plays nothing
+      rerender(<DomesticScreen city={grown.city} stats={grown.stats} changes={grown.changes} playGrowth={false} onClose={vi.fn()} />)
+      expect(within(status).getByText('11,000')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows the numbers as they are now without playing the changes', () => {
+    render(<DomesticScreen city={grown.city} stats={grown.stats} changes={grown.changes} onClose={vi.fn()} />)
+    const status = screen.getByRole('region', { name: '都市の現状' })
+    expect(within(status).getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '506')
+    expect(within(status).getByLabelText('前ターンから +8')).not.toHaveClass('is-played')
   })
 
   it('shows the city state at the top with the boosts broken down on hover and click', async () => {
