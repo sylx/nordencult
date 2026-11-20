@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { addOrder, debugAddRelic, defaultUnitType, endFactionTurn, equipRelic, hireMercenary, orderProblem, relicsOf, requestPapalRepair, startConstruction, summonRelic, startRelicProduction, startRelicRepair, withRelics, type GameState } from '../../game'
+import { addOrder, assign, debugAddRelic, runEconomy, setAffairsBudget, defaultUnitType, endFactionTurn, equipRelic, hireMercenary, orderProblem, relicsOf, requestPapalRepair, startConstruction, summonRelic, startRelicProduction, startRelicRepair, withRelics, type GameState } from '../../game'
 import { NO_SUMMONS, playing } from '../../game/testing'
 import { RELIC_MAP, relicRarity } from '../../data/relics'
 import { UNIT_TYPE_MAP } from '../../data/unitTypes'
-import { buildOptions, cityView, equipCandidatesView, equipOptionsView, eventView, knightView, mercenaryContracts, mercenaryOffers, relicOptions, relicProductionsView, relicsView, relicWorkLabel } from './views'
+import { buildOptions, cityView, domesticChanges, domesticStats, equipCandidatesView, factionSummary, equipOptionsView, eventView, knightView, mercenaryContracts, mercenaryOffers, relicOptions, relicProductionsView, relicsView, relicWorkLabel } from './views'
 
 // Neither is drawn here: the battle's runtime needs a window, and the picture of a knight its sheets
 vi.mock('@norden/battle-runtime', () => ({}))
@@ -182,6 +182,42 @@ describe('the domestic screen', () => {
       expect(relicsView(state, 'carta', FLUEN).find((r) => r.id === BALLISTA)).toMatchObject({ status: 'building', cityName: 'フルーエン', buildingName: 'バリスタ' })
       expect(relicsView(ready(), 'carta', FLUEN).find((r) => r.id === BALLISTA)).toMatchObject({ status: 'repaired', buildingName: 'バリスタ' })
     })
+  })
+})
+
+describe('the changes since the last turn', () => {
+  const grown = () => {
+    let state = assign(playing('carta'), FLUEN, '016', 'recruitment')
+    state = setAffairsBudget(state, FLUEN, 'recruitment', 500)
+    return runEconomy({ ...state, turn: 2 }, 2, () => 0)
+  }
+
+  it('tells the player\'s cities\' changes on the screens, not the others\'', () => {
+    const state = grown()
+    const troops = state.lastEconomy!.cities[FLUEN].changes!.find((change) => change.stat === 'troops')!
+    expect(domesticChanges(state, FLUEN).troops).toEqual({ delta: troops.after - troops.before, parts: troops.parts })
+    expect(cityView(state, FLUEN).changes?.troops).toEqual(domesticChanges(state, FLUEN).troops)
+    expect(cityView(state, FLUEN).stats?.map((stat) => stat.change?.delta))
+      .toEqual(domesticStats(state, FLUEN).slice(0, 2).map((stat) => stat.change?.delta))
+    expect(cityView(state, AMBARIA).changes).toBeUndefined()
+    expect(cityView(state, AMBARIA).stats?.every((stat) => stat.change === undefined)).toBe(true)
+    // Not this turn's run (e.g. a save of an older turn): nothing told
+    expect(domesticChanges({ ...state, turn: 3 }, FLUEN).troops).toBeUndefined()
+  })
+
+  it('adds the cities\' changes up on the faction bar, with the treasury\'s income and payments', () => {
+    const state = grown()
+    const { changes } = factionSummary(state)
+    const economy = state.lastEconomy!.factions.carta
+    expect(changes?.gold).toEqual({
+      delta: economy.after - economy.before,
+      parts: expect.arrayContaining([{ label: '収入', value: `+${economy.income.toLocaleString('ja-JP')}` }]),
+    })
+    const fluen = domesticChanges(state, FLUEN).troops!.delta
+    expect(fluen).toBeGreaterThan(0)
+    expect(changes?.troops?.parts).toContainEqual({ label: 'フルーエン', value: `+${fluen.toLocaleString('ja-JP')}` })
+    expect(changes?.troops?.delta).toBe(changes?.troops?.parts?.reduce((sum, part) => sum + Number(part.value.replace(/[+,]/g, '')), 0))
+    expect(factionSummary({ ...state, turn: 3 }).changes).toBeUndefined()
   })
 })
 

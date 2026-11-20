@@ -5,7 +5,8 @@ import iconKnowledge from '../../assets/ui/icons/icon-knowledge.webp'
 import iconProduction from '../../assets/ui/icons/icon-production.webp'
 import iconTroops from '../../assets/ui/icons/icon-military.webp'
 import ribbon from '../../assets/ui/hud/faction-ribbon.webp'
-import type { FactionSummaryView, FactionView } from '../../screens/types'
+import type { FactionSummaryView, FactionView, StatChangeView } from '../../screens/types'
+import { DeltaMark, growthGlow, playedValue, useGrowthPlay, withChangeTip } from '../parts/GrowthPlay'
 import Tooltip from '../parts/Tooltip'
 import './FactionBar.css'
 
@@ -14,6 +15,13 @@ export interface FactionBarProps {
   faction?: FactionView
   /** The player's faction: 金 (and its change next turn), 総生産, 総兵力 and 研究. Omitted: only the city switcher */
   summary?: FactionSummaryView
+  /**
+   * Play out how 金・総生産・総兵力 changed since the last turn (summary.changes), each time it turns true: the numbers
+   * move from where they were, marked ▲▼ while they do. Otherwise the changes are only in the tooltips
+   */
+  playGrowth?: boolean
+  /** The changes started playing: the host may stop asking */
+  onGrowthPlayed?: () => void
   /** Opens the technology screen from the 研究 stat; omitted: the stat is only shown */
   onOpenResearch?: () => void
   /** The city shown now */
@@ -84,21 +92,40 @@ function RibbonDecoration() {
   </div>
 }
 
-function Stat({ label, icon, value, title, children }: { label: string; icon: string; value: number; title?: string; children?: ReactNode }) {
+interface StatProps {
+  label: string
+  icon: string
+  value: number
+  title?: string
+  /** Its change since the last turn, for the tooltip and the play */
+  change?: StatChangeView
+  /** How far the changes have played (1: not playing) */
+  progress?: number
+  children?: ReactNode
+}
+
+function Stat({ label, icon, value, title, change, progress = 1, children }: StatProps) {
+  const playing = progress < 1
+  const tip = withChangeTip(title, change)
   return (
-    <Tooltip content={title}>
-      <span className="norden-faction-bar-stat" role="group" aria-label={label}>
+    <Tooltip content={tip.content}>
+      <span className="norden-faction-bar-stat" role="group" aria-label={label} aria-description={tip.description}>
         <img className="norden-faction-bar-stat-icon" src={icon} alt="" />
         <span className="norden-faction-bar-stat-label">{label}</span>
-        <span className="norden-faction-bar-stat-value">{value.toLocaleString()}{children}</span>
+        <span className={`norden-faction-bar-stat-value ${growthGlow(change, playing)}`}>
+          {playedValue(value, change, progress).toLocaleString()}{children}
+          <DeltaMark change={change} playing={playing} transient />
+        </span>
       </span>
     </Tooltip>
   )
 }
 
-/** A faction's crystal emblem, treasury and cities. Drag the orb to move the whole bar. */
-export default function FactionBar({ faction, summary, onOpenResearch, cityName, onPrevCity, onNextCity, cityPosition,
-  movable = true, position, onPositionChange, className = '', style }: FactionBarProps) {
+/** A faction's crystal emblem, treasury and cities (and how they changed since the last turn). Drag the orb to move the whole bar. */
+export default function FactionBar({ faction, summary, playGrowth = false, onGrowthPlayed, onOpenResearch, cityName, onPrevCity, onNextCity,
+  cityPosition, movable = true, position, onPositionChange, className = '', style }: FactionBarProps) {
+  const { progress } = useGrowthPlay(playGrowth, onGrowthPlayed)
+  const changes = summary?.changes ?? {}
   const x = position?.x ?? 0
   const y = position?.y ?? 0
   const [offset, setOffset] = useState({ x, y })
@@ -160,14 +187,14 @@ export default function FactionBar({ faction, summary, onOpenResearch, cityName,
         <RibbonDecoration />
         <div className="norden-faction-bar-content">
           {summary && <>
-            <Stat label="金" icon={iconGold} value={summary.gold}
+            <Stat label="金" icon={iconGold} value={summary.gold} change={changes.gold} progress={progress}
               title={forecast === undefined ? undefined : `次のターン ${signed(forecast)}`}>
               {forecast !== undefined && (
                 <span className={`norden-faction-bar-forecast ${forecast < 0 ? 'is-negative' : ''}`}>（{signed(forecast)}）</span>
               )}
             </Stat>
-            <Stat label="総生産" icon={iconProduction} value={summary.production} />
-            <Stat label="総兵力" icon={iconTroops} value={summary.troops} />
+            <Stat label="総生産" icon={iconProduction} value={summary.production} change={changes.production} progress={progress} />
+            <Stat label="総兵力" icon={iconTroops} value={summary.troops} change={changes.troops} progress={progress} />
             {summary.research && <ResearchStat research={summary.research} onOpen={onOpenResearch} />}
           </>}
           <span className="norden-faction-bar-city" role="group" aria-label="都市の切り替え">

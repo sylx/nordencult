@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import FactionBar from './FactionBar'
@@ -15,6 +15,39 @@ describe('FactionBar', () => {
     expect(troops).toHaveTextContent('4,500')
     const city = within(bar).getByRole('group', { name: '都市の切り替え' })
     expect(troops.compareDocumentPosition(city) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('plays out how 金・総生産・総兵力 changed since the last turn, each time asked', () => {
+    vi.useFakeTimers()
+    try {
+      const summary = {
+        gold: 1000, goldForecast: 50, production: 820, troops: 4500,
+        changes: {
+          gold: { delta: 120, parts: [{ label: '収入', value: '+300' }, { label: '俸禄', value: '-180' }] },
+          production: { delta: -20, parts: [{ label: 'フルーエン', value: '-20' }] },
+          troops: { delta: 0, parts: [] },
+        },
+      }
+      const onGrowthPlayed = vi.fn()
+      const { rerender } = render(<FactionBar summary={summary} cityName="フルーエン" />)
+      const bar = screen.getByRole('group', { name: '勢力' })
+      const gold = within(bar).getByRole('group', { name: '金' })
+      // Not asked: as they are now, the change in the tooltip only
+      expect(gold).toHaveTextContent('1,000（+50）')
+      expect(within(bar).queryByLabelText(/前ターンから/)).not.toBeInTheDocument()
+      expect(gold).toHaveAttribute('aria-description', '次のターン +50\n前ターンの変化 +120（収入 +300、俸禄 -180）')
+
+      rerender(<FactionBar summary={summary} cityName="フルーエン" playGrowth onGrowthPlayed={onGrowthPlayed} />)
+      expect(onGrowthPlayed).toHaveBeenCalledOnce()
+      expect(gold).toHaveTextContent('880（+50）▲120')
+      expect(within(bar).getByRole('group', { name: '総生産' })).toHaveTextContent('840▼20')
+      act(() => vi.advanceTimersByTime(3000))
+      // Settled: the ▲▼ are gone
+      expect(gold).toHaveTextContent(/^金1,000（\+50）$/)
+      expect(within(bar).getByRole('group', { name: '総生産' })).toHaveTextContent(/^総生産820$/)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows the research: the technology researched with its progress, or none, and opens the technology screen', async () => {

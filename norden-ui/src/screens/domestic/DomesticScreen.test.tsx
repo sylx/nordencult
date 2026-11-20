@@ -335,7 +335,7 @@ describe('DomesticScreen', () => {
     expect(within(status).getByText('440').parentElement).toHaveAttribute('aria-description', '前ターンの変化 ±0（生産 +300、建設へ -300）')
   })
 
-  it('plays the changes out from where the numbers were, once as it opens', () => {
+  it('plays the changes out from where the numbers were, when asked', () => {
     vi.useFakeTimers()
     try {
       const onGrowthPlayed = vi.fn()
@@ -349,13 +349,14 @@ describe('DomesticScreen', () => {
       expect(within(status).getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '498')
       expect(within(status).getByRole('meter', { name: '練度' })).toHaveAttribute('aria-valuenow', '65')
       expect(within(status).getByLabelText('前ターンから +8')).toHaveClass('is-played')
+      expect(within(status).getByRole('button', { name: '商業の内訳' })).toHaveClass('norden-growth-glow', 'is-up')
       // …to this turn's
       act(() => vi.advanceTimersByTime(3000))
       expect(within(status).getByText('11,000')).toBeInTheDocument()
       expect(within(status).getByText('350')).toBeInTheDocument()
       expect(within(status).getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '506')
       expect(within(status).getByRole('meter', { name: '練度' })).toHaveAttribute('aria-valuenow', '60')
-      // Read once: asking again later plays nothing
+      // Asked no more: as they are
       rerender(<DomesticScreen city={grown.city} stats={grown.stats} changes={grown.changes} playGrowth={false} onClose={vi.fn()} />)
       expect(within(status).getByText('11,000')).toBeInTheDocument()
     } finally {

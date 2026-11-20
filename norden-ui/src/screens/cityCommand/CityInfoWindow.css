@@ -90,6 +90,13 @@
 .norden-city-info-resources dt img { width: 36px; height: 36px; object-fit: contain; filter: drop-shadow(0 2px 1px #38251030); }
 .norden-city-info-resources dd { margin: 0; color: var(--norden-ink); font-family: Georgia, 'Times New Roman', serif; font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .norden-city-info-stat dd { display: flex; align-items: center; gap: 8px; }
+.norden-city-info-stat-bar { display: flex; flex: 1; min-width: 0; }
+/* ▲▼ of the change since the last turn (GrowthPlay), in ink on the parchment */
+.norden-city-info-delta { min-width: 3.5em; }
+.norden-city-info-delta .norden-growth-delta { margin-left: 0; }
+.norden-city-info-resources dd .norden-growth-delta { font-family: system-ui, sans-serif; font-size: 14px; vertical-align: super; }
+.norden-city-info .norden-growth-delta.is-up { color: var(--norden-ink-good); }
+.norden-city-info .norden-growth-delta.is-down { color: var(--norden-ink-bad); }
 .norden-city-info-buildings { display: grid; gap: 6px; padding: 0 4px; }
 .norden-city-info-buildings h3 { margin: 0; color: var(--norden-ink-soft); font-size: 14px; font-weight: 700; }
 .norden-city-info-buildings h3 span { margin-left: 6px; color: var(--norden-ink-muted); font-size: 12px; font-weight: 600; }

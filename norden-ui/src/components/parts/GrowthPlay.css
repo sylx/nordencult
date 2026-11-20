@@ -1,0 +1,103 @@
+/* The change since the last turn: ▲8 (up) or ▼3 (down), beside a number */
+.norden-growth-delta {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.norden-growth-delta.is-up { color: var(--norden-text-good); }
+.norden-growth-delta.is-down { color: var(--norden-text-bad); }
+
+/* As the changes play: the ▲▼ pop in as the numbers start moving (GROWTH_DELAY) */
+.norden-growth-delta.is-played {
+  animation: norden-growth-delta-pop 520ms cubic-bezier(.2, 1.6, .4, 1) 350ms both;
+}
+
+/* Shown only while they play: popping in, then fading out as the numbers settle */
+.norden-growth-delta.is-passing {
+  animation: norden-growth-delta-pass 1550ms ease-out both;
+}
+
+@keyframes norden-growth-delta-pop {
+  from { opacity: 0; transform: translateY(6px) scale(.6); }
+  60% { opacity: 1; transform: translateY(-3px) scale(1.35); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes norden-growth-delta-pass {
+  0%, 22% { opacity: 0; transform: translateY(6px) scale(.6); }
+  34% { opacity: 1; transform: translateY(-3px) scale(1.35); }
+  44%, 82% { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-4px); }
+}
+
+/* What moved lights up as it does */
+.norden-growth-glow { animation: norden-growth-glow-up 1550ms ease-out both; }
+.norden-growth-glow.is-down { animation-name: norden-growth-glow-down; }
+
+@keyframes norden-growth-glow-up {
+  0%, 22% { filter: none; }
+  40% { filter: drop-shadow(0 0 7px #b9e08fcc); }
+  to { filter: none; }
+}
+
+@keyframes norden-growth-glow-down {
+  0%, 22% { filter: none; }
+  40% { filter: drop-shadow(0 0 7px #ff8a70cc); }
+  to { filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .norden-growth-delta.is-played,
+  .norden-growth-delta.is-passing,
+  .norden-growth-glow { animation: none; }
+}
+
+/* The change since the last turn, at the end of a tooltip */
+.norden-growth-tip {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid #b38d5260;
+}
+
+.norden-growth-tip:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.norden-growth-tip strong {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 2px;
+  font-size: 13px;
+}
+
+.norden-growth-tip strong b { font-variant-numeric: tabular-nums; }
+.norden-growth-tip strong b.is-up { color: var(--norden-ink-good); }
+.norden-growth-tip strong b.is-down { color: var(--norden-ink-bad); }
+
+.norden-growth-tip ul {
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+  list-style: none;
+}
+
+.norden-growth-tip li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 12px;
+  padding: 2px 0;
+}
+
+.norden-growth-tip li b {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.norden-growth-tip-title { margin: 0; }

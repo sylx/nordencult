@@ -204,9 +204,12 @@ export default function StrategyScene() {
     playSe(eventSound)
   }, [ready, announcing, eventId, eventSound])
 
-  // The cities whose domestic screen has played out the changes since the last turn ('<turn>:<city>'): only the
-  // first opening of a turn plays them. Not saved: a reload plays them again
+  // What has played out the changes since the last turn ('<turn>:<city>' the domestic screen, 'info:<turn>:<city>' the
+  // city window, 'faction:<turn>:<faction>' the faction bar): each plays them once a turn, once nothing is told over
+  // them (the phase's cut-in, the notices). Not saved: a reload plays them again
   const grownShown = useRef(new Set<string>())
+  const growthClear = ready && !announcing && !event && playerTurn
+  const growthPlay = (key: string) => ({ play: growthClear && !grownShown.current.has(key), played: () => grownShown.current.add(key) })
 
   // Ordering belongs to the player's turn
   useEffect(() => {
@@ -528,6 +531,10 @@ export default function StrategyScene() {
           const index = playerCities.indexOf(cityId)
           return (
             <CityCommandScreen city={cityView(game, cityId)} turn={turnView(game)} faction={factionSummary(game)}
+              playFactionGrowth={growthPlay(`faction:${game.turn}:${faction}`).play}
+              onFactionGrowthPlayed={growthPlay(`faction:${game.turn}:${faction}`).played}
+              playCityGrowth={ownerOf(game, cityId) === faction && growthPlay(`info:${game.turn}:${cityId}`).play}
+              onCityGrowthPlayed={growthPlay(`info:${game.turn}:${cityId}`).played}
               isPlayerCity={ownerOf(game, cityId) === faction}
               playerFaction={factionView(faction)}
               layout={layout} onLayoutChange={(part, position) => updateLayout({ [part]: position })}

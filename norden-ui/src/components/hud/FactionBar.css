@@ -133,6 +133,18 @@
   color: var(--norden-text-highlight);
   text-shadow: 0 2px 2px #000;
 }
+/* ▲▼ of the change since the last turn while it plays: over the value, taking no room of the bar */
+.norden-faction-bar-stat-value { position: relative; }
+.norden-faction-bar-stat-value .norden-growth-delta {
+  position: absolute;
+  left: 100%;
+  bottom: 80%;
+  margin-left: -8px;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  text-shadow: 0 1px 2px #000;
+  pointer-events: none;
+}
 .norden-faction-bar-forecast { margin-left: 2px; font-size: 12px; color: var(--norden-text-good); }
 .norden-faction-bar-forecast.is-negative { color: var(--norden-text-bad); }
 

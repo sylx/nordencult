@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import CityCommandScreen from './CityCommandScreen'
@@ -84,6 +84,36 @@ describe('CityCommandScreen', () => {
     const faction = screen.getByRole('group', { name: '勢力' })
     expect(within(faction).getByRole('group', { name: '金' })).toHaveTextContent('620（+110）')
     expect(within(screen.getByRole('group', { name: 'ターン情報' })).queryByText('620')).not.toBeInTheDocument()
+  })
+
+  it('plays out in the city window how the city changed since the last turn, for each city shown', () => {
+    vi.useFakeTimers()
+    try {
+      const grown: CityView = {
+        ...city, troops: 1100, troopMorale: 72, supplies: 440,
+        stats: [{ label: '商業', value: 506, max: 1000, change: { delta: 8, parts: [{ label: '担当官（金 120）', value: '基礎 +4' }] } }],
+        changes: { troops: { delta: 100, parts: [{ label: '担当官（金 200）', value: '+100' }] }, troopMorale: { delta: -3 }, supplies: { delta: 0 } },
+      }
+      const onCityGrowthPlayed = vi.fn()
+      const turn = { turn: 3, phaseLabel: '戦略フェーズ', activeFaction: { name: 'カルタ書院' } }
+      const handlers = { onCommand: vi.fn(), onEndTurn: vi.fn() }
+      const { rerender } = render(<CityCommandScreen city={grown} turn={turn} {...handlers} playCityGrowth onCityGrowthPlayed={onCityGrowthPlayed} />)
+      expect(onCityGrowthPlayed).toHaveBeenCalledOnce()
+      const troops = screen.getByText('兵数').closest('dt')!.nextElementSibling!
+      expect(troops).toHaveTextContent('1,000▲100')
+      expect(screen.getByText('練度').closest('dt')?.nextElementSibling).toHaveTextContent('75▼3')
+      expect(screen.getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '498')
+      expect(troops.parentElement).toHaveAttribute('aria-description', '前ターンの変化 +100（担当官（金 200） +100）')
+      act(() => vi.advanceTimersByTime(3000))
+      expect(troops).toHaveTextContent('1,100▲100')
+      expect(screen.getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '506')
+      // Another city shown, asked again: it plays for it
+      rerender(<CityCommandScreen city={{ ...grown, id: 'P026', name: 'シルヴァ' }} turn={turn} {...handlers} playCityGrowth onCityGrowthPlayed={onCityGrowthPlayed} />)
+      expect(onCityGrowthPlayed).toHaveBeenCalledTimes(2)
+      expect(screen.getByText('兵数').closest('dt')?.nextElementSibling).toHaveTextContent('1,000▲100')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows an upgrade under construction in the slot of the building it upgrades', () => {

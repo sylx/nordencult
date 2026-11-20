@@ -36,11 +36,12 @@ export interface StatChangeView {
   parts?: readonly { label: string; value: string }[]
 }
 
-/** The changes since the last turn of the figures of the domestic screen beside the bars */
-export interface DomesticChangesView {
+/** The changes since the last turn of a city's numbers shown as figures (those of its bars are in their CityStatView) */
+export interface CityChangesView {
   population?: StatChangeView
   supplies?: StatChangeView
   troops?: StatChangeView
+  troopMorale?: StatChangeView
 }
 
 /** A city's population growth next turn (a forecast), for the domestic screen */
@@ -188,6 +189,8 @@ export interface CityView {
   prisoners?: readonly KnightView[]
   /** The city's numbers at the start of each turn so far, oldest first */
   history?: readonly CityHistoryView[]
+  /** How its 兵数・練度・物資 changed since the last turn (those of 商業・生産 are in `stats`); the player's cities only */
+  changes?: CityChangesView
 }
 
 /** A city's numbers at the start of a turn, for following its growth */
@@ -379,6 +382,8 @@ export interface FactionSummaryView {
   troops: number
   /** Its research; omitted: not shown */
   research?: FactionResearchSummaryView
+  /** How 金・総生産・総兵力 changed since the last turn (the economy run starting this turn), and why */
+  changes?: { gold?: StatChangeView; production?: StatChangeView; troops?: StatChangeView }
 }
 
 /** A faction's research on the faction bar: its points a turn, and the technology it researches */

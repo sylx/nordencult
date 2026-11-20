@@ -7,7 +7,7 @@ import BuildingDetailDialog from '../cityCommand/BuildingDetailDialog'
 import ConfirmDialog from '../../components/window/ConfirmDialog'
 import WindowFrame from '../../components/window/WindowFrame'
 import type {
-  BuildOptionView, BuildingView, CityStatView, CityView, ConstructionView, DomesticBudgetsView, DomesticChangesView, DomesticFundedRole, DomesticOfficerRole,
+  BuildOptionView, BuildingView, CityStatView, CityView, ConstructionView, DomesticBudgetsView, CityChangesView, DomesticFundedRole, DomesticOfficerRole,
   DomesticOfficersView, KnightView, PopulationGrowthView, RelicOptionView,
 } from '../types'
 import DomesticOfficers, { ABILITY_LABELS, KnightFace, OFFICER_ROLES, OFFICERS_PER_ROLE, knightAbility, roleAptitude, weightsLabel } from './DomesticOfficers'
@@ -33,7 +33,7 @@ export interface DomesticScreenProps {
   /** Bars at the top (e.g. 商業・生産・練度・新兵の練度) with the buildings' boosts stacked on them; city.stats when omitted */
   stats?: readonly CityStatView[]
   /** How the population, soldiers and supplies changed since the last turn, and why (the bars' changes are in `stats`) */
-  changes?: DomesticChangesView
+  changes?: CityChangesView
   /**
    * Play the changes since the last turn out as the screen opens (the numbers grow or fall to where they are now);
    * read once, as the screen is first drawn. Otherwise they are only marked ▲▼

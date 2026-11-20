@@ -3,7 +3,7 @@ import { basicAttack, basicDefense, mightFor } from '@norden/battle-runtime'
 import { ATTACK_DEFS } from '@norden/battle-runtime/rules'
 import type { UnitType } from '@norden/map-runtime/core/units'
 import type {
-  BuildOptionView, BuildingView, CityStatView, DomesticChangesView, EquipCandidateView, EquippedRelicView, EquipOptionView, CityView, ConstructionView, DomesticBudgetsView, DomesticOfficerRole, DomesticOfficersView, EventDetail, FactionResearchSummaryView,
+  BuildOptionView, BuildingView, CityStatView, CityChangesView, EquipCandidateView, EquippedRelicView, EquipOptionView, CityView, ConstructionView, DomesticBudgetsView, DomesticOfficerRole, DomesticOfficersView, EventDetail, FactionResearchSummaryView,
   FactionSummaryView, FactionView, InvasionAssignment, KnightView, MercenaryContractView, MercenaryMark, MercenaryOfferView, PopulationGrowthView, RelicOptionView, RelicProductionView, RelicView, SpriteImage, StatChangeView, SummonView, TechView, TurnView, UnitTypeView,
 } from 'norden-ui'
 import type { MapCity, MapSeason, PlaceType } from 'norden-strategy'
@@ -328,6 +328,7 @@ export function cityView(game: GameState, id: string): CityView {
   const lord = CHARACTER_MAP[governorOf(game, id) ?? '']
   const state = game.cities[id]
   const output = cityOutput(game, id)
+  const own = ownerOf(game, id) === viewFaction(game)
   return {
     id,
     name: city.name,
@@ -345,12 +346,18 @@ export function cityView(game: GameState, id: string): CityView {
       image: createElement(CharacterImage, { character: lord, style: { height: 'auto' } }),
     },
     stats: [
-      { label: '商業', value: output.market, max: OUTPUT_BAR_MAX },
-      { label: '生産', value: output.production, max: OUTPUT_BAR_MAX },
+      { label: '商業', value: output.market, max: OUTPUT_BAR_MAX, change: own ? changeOf(game, id, 'market') : undefined },
+      { label: '生産', value: output.production, max: OUTPUT_BAR_MAX, change: own ? changeOf(game, id, 'production') : undefined },
     ],
     troops: state.troops,
     troopMorale: state.troopMorale,
     supplies: state.storedSupplies,
+    // The player's cities only: what the domestic affairs did elsewhere is not told
+    ...(own && {
+      changes: {
+        troops: changeOf(game, id, 'troops'), troopMorale: changeOf(game, id, 'troopMorale'), supplies: changeOf(game, id, 'storedSupplies'),
+      },
+    }),
     buildings: {
       slots: output.slots,
       built: state.buildings.map(buildingView),
@@ -383,7 +390,7 @@ function changeOf(game: GameState, cityId: string, stat: CityChangeStat): StatCh
 }
 
 /** The changes since the last turn of the domestic screen's figures (人口・備蓄物資・兵力) */
-export const domesticChanges = (game: GameState, cityId: string): DomesticChangesView => ({
+export const domesticChanges = (game: GameState, cityId: string): CityChangesView => ({
   population: changeOf(game, cityId, 'population'),
   supplies: changeOf(game, cityId, 'storedSupplies'),
   troops: changeOf(game, cityId, 'troops'),
@@ -777,6 +784,38 @@ export function factionSummary(game: GameState): FactionSummaryView {
     production: cities.reduce((sum, id) => sum + cityOutput(game, id).production, 0),
     troops: cities.reduce((sum, id) => sum + game.cities[id].troops, 0),
     research: researchSummary(game, viewFaction(game)),
+    changes: factionChanges(game, cities),
+  }
+}
+
+const signedPart = (value: number) => (value === 0 ? '±0' : `${value > 0 ? '+' : ''}${value.toLocaleString('ja-JP')}`)
+
+/**
+ * How the economy run starting this turn changed the faction's 金 (its income, salaries and mercenaries' fees),
+ * 総生産 and 総兵力 (each city's change, those of its cities now), for the faction bar
+ */
+function factionChanges(game: GameState, cities: readonly string[]): FactionSummaryView['changes'] {
+  const report = game.lastEconomy
+  if (report?.turn !== game.turn) return undefined
+  const treasury = report.factions[viewFaction(game)]
+  const sum = (stat: CityChangeStat): StatChangeView => {
+    const byCity = cities.map((id) => ({ id, change: changeOf(game, id, stat) })).filter(({ change }) => change && change.delta !== 0)
+    return {
+      delta: byCity.reduce((total, { change }) => total + change!.delta, 0),
+      parts: byCity.map(({ id, change }) => ({ label: cityName(id), value: signedPart(change!.delta) })),
+    }
+  }
+  return {
+    gold: treasury && {
+      delta: treasury.after - treasury.before,
+      parts: [
+        { label: '収入', value: signedPart(treasury.income) },
+        { label: '俸禄', value: signedPart(-treasury.salary) },
+        ...(treasury.mercenaryFees ? [{ label: '傭兵の月給', value: signedPart(-treasury.mercenaryFees) }] : []),
+      ],
+    },
+    production: sum('production'),
+    troops: sum('troops'),
   }
 }
 

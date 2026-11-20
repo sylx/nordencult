@@ -25,6 +25,12 @@ export interface CityCommandScreenProps {
   turn: TurnView
   /** The player's faction (金・総生産・総兵力・研究), shown on the faction bar with the city switcher */
   faction?: FactionSummaryView
+  /** Play out how 金・総生産・総兵力 changed since the last turn on the faction bar (FactionBarProps.playGrowth) */
+  playFactionGrowth?: boolean
+  onFactionGrowthPlayed?: () => void
+  /** Play out how the city shown changed since the last turn in the city window (CityInfoWindowProps.playGrowth) */
+  playCityGrowth?: boolean
+  onCityGrowthPlayed?: () => void
   /** Opens the technology screen from the faction bar's 研究 */
   onOpenResearch?: () => void
   /** The player's identity, even when inspecting another faction's city. */
@@ -82,7 +88,7 @@ export function turnText(turn: TurnView) {
 
 /** City command screen: the faction bar with ◀ ▶ between cities and the city window (left), turn bar (top right) and the action toolbar (bottom) */
 export default function CityCommandScreen({
-  city, isPlayerCity = false, turn, faction, onOpenResearch, playerFaction, onPrevCity, onNextCity, cityPosition, commandState = {}, activeCommand, onCommand, onEndTurn,
+  city, isPlayerCity = false, turn, faction, playFactionGrowth, onFactionGrowthPlayed, playCityGrowth, onCityGrowthPlayed, onOpenResearch, playerFaction, onPrevCity, onNextCity, cityPosition, commandState = {}, activeCommand, onCommand, onEndTurn,
   endTurnDisabled = false, endTurnReason, onOpenSettings, onOpenSave, knightOf, equipment, windowPosition = { x: 56, y: 96 }, layout = {}, onLayoutChange, onWindowBoundsChange, skin, children,
 }: CityCommandScreenProps) {
   const cityWindow = layout.window ?? windowPosition
@@ -105,7 +111,7 @@ export default function CityCommandScreen({
   return (
     <div className="norden-screen norden-city-command">
       <div className="norden-screen-top-left">
-        <FactionBar faction={playerFaction} summary={faction} onOpenResearch={onOpenResearch} cityName={city.name} onPrevCity={onPrevCity}
+        <FactionBar faction={playerFaction} summary={faction} playGrowth={playFactionGrowth} onGrowthPlayed={onFactionGrowthPlayed} onOpenResearch={onOpenResearch} cityName={city.name} onPrevCity={onPrevCity}
           onNextCity={onNextCity} cityPosition={cityPosition}
           position={layout.factionBar} onPositionChange={position => onLayoutChange?.('factionBar', position)} />
       </div>
@@ -113,7 +119,7 @@ export default function CityCommandScreen({
         <DateBar phaseLabel={turn.phaseLabel} factionName={turn.activeFaction ? turn.activeFaction.name : turn.activeFaction}
           dateLabel={turn.dateLabel} onSettings={onOpenSettings} onSave={onOpenSave} />
       </div>
-      <CityInfoWindow city={city} knightOf={knightOf} equipment={equipment} x={cityWindow.x} y={cityWindow.y} skin={skin} onBoundsChange={onWindowBoundsChange}
+      <CityInfoWindow city={city} playGrowth={playCityGrowth} onGrowthPlayed={onCityGrowthPlayed} knightOf={knightOf} equipment={equipment} x={cityWindow.x} y={cityWindow.y} skin={skin} onBoundsChange={onWindowBoundsChange}
         onOpenDomestic={isPlayerCity && !commandState.domestic?.disabled ? () => onCommand('domestic') : undefined}
         onPositionChange={position => onLayoutChange?.('window', position)} profileAnchor={windowPosition}
         profilePosition={layout.knightProfile} onProfilePositionChange={position => onLayoutChange?.('knightProfile', position)}
