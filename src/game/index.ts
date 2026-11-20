@@ -10,8 +10,17 @@ export * from './mercenaries'
 export * from './summons'
 export { INITIAL_MORALE } from './economy/balance'
 export { defenderArmy } from './defense'
-export { battlesOf, cityEvents, cityRecords, type KnightBattle } from './chronicle'
-export { ESCAPE_RATE, ESCAPE_RATE_MOVING, debugImprison, escapeChance, prisonerMonths, runEscapes } from './prisoners'
+export { battlesOf, cityEvents, cityRecords, prisonerRecords, type KnightBattle } from './chronicle'
+export {
+  addPrisonerOrder, cancelPrisonerOrder, debugExecute, debugImprison, debugSetPrisonerMonths, ESCAPE_RATE, ESCAPE_RATE_MOVING, escapeChance,
+  executePrisoner, executionDeserters, executionGrudges, holderOf, persuadeChance, persuadeFactors, persuaderProblem, persuaders, prisonerActionProblem,
+  prisonerMonths, prisonerProblem, runEscapes, runPrisonerOrders, type PrisonerAction,
+  PERSUADE_BELIEF, PERSUADE_BELIEF_NONE, PERSUADE_BEST_FRIEND, PERSUADE_CHARM_RATE, PERSUADE_FALLEN, PERSUADE_FAMILY, PERSUADE_MAX, PERSUADE_MONTHLY,
+  PERSUADE_MONTHS_MAX, PERSUADE_RIVAL, PERSUADE_TRAITS,
+} from './prisoners'
+export { appointSuccessor, chooseSuccessor, settleSuccessions, succeed, successorCandidates, successorProblem } from './succession'
+export { collapseFaction } from './fall'
+export { isClose, isFamily, relationTo } from './relations'
 export { rejoinCity, runRoaming, wanderer } from './roaming'
 export { DEFAULT_PLAYER_FACTION, createInitialState, initialRulers, readPlayerFactions } from './setup'
 export { clearFlag, flagOf, isFlagKey, setFlag, type FlagValue } from './flags'

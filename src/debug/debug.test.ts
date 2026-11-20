@@ -280,6 +280,29 @@ describe('commands', () => {
     expect(run('knight show 015').join('\n')).toContain('捕虜')
   })
 
+  it('orders, cancels and weighs what to do with prisoners, executes them, and shows the heads of the factions and the records', () => {
+    const { store, run } = setup()
+    store.update(() => playing('carta'))
+    run('knight imprison 062 P026')
+    run('knight imprison 039 P012')
+    expect(run('prisoner list').join('\n')).toMatch(/062.*マグダ.*カルタ書院.*レオニス帝国.*1ヶ月目/)
+    expect(run('prisoner chance 039').join('\n')).toContain('君主は登用できません')
+    expect(run('prisoner chance 062').join('\n')).toContain('ユッタ・ファーン')
+    expect(run('prisoner chance 062 061').join('\n')).toMatch(/関係（sister）\s+\+30%/)
+    expect(run('prisoner persuade 062 136')[0]).toContain('説得を予約した')
+    expect(run('prisoner list carta').join('\n')).toContain('登用（説得役 ヨナス・ラウファー）')
+    expect(() => run('prisoner release 062')).toThrow('登用を予約しています')
+    run('prisoner cancel 062')
+    run('prisoner release 062')
+    expect(store.getState().prisonerOrders).toEqual([expect.objectContaining({ kind: 'release', prisoner: '062' })])
+    expect(run('prisoner months 039 4')).toEqual(['マクシミリアン・レオニス十三世: 捕縛から4ヶ月目'])
+    expect(run('prisoner execute 039').join('\n')).toMatch(/レオニス帝国 の君主: (ヨハン|ヴィクトリア)/)
+    expect(run('faction ruler leonis').join('\n')).toMatch(/ヨハン|ヴィクトリア/)
+    expect(run('prisoner history').join('\n')).toMatch(/処断\s+マクシミリアン.*4ヶ月目/)
+    run('faction succeed 017 leonis')
+    expect(store.getState().rulers.leonis).toBe('017')
+  })
+
   it('shows what there is', () => {
     const { run } = setup()
     for (const line of ['help', 'help relic', 'status', 'faction list', 'faction show', 'research list', 'relic list', 'city list carta', 'city show P012', 'knight show 001']) {

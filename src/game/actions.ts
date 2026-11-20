@@ -6,9 +6,11 @@ import { STANDING_WIPED_OUT } from './economy/balance'
 import { runEconomy } from './economy/runEconomy'
 import { GameRuleError } from './errors'
 import { endContract, withDealing, withStanding } from './mercenaries/mercenaries'
-import { escapeOf, runMovements } from './movement'
-import { runEscapes } from './prisoners'
+import { destroyFaction } from './fall'
+import { runMovements } from './movement'
+import { runEscapes, runPrisonerOrders } from './prisoners'
 import { mustChooseResearch } from './research/research'
+import { settleSuccessions } from './succession'
 import {
   canCommand, citySoldiers, commandRank, defenseProblem, isPlayerFaction, isRuler, leadingKnight, movementOf, orderProblem, ownerOf, prisonerMovementOf, retreatCities,
   stationedIn, turnOrder,
@@ -16,10 +18,10 @@ import {
 import { rejoinCity, runRoaming, wanderer } from './roaming'
 import type {
   ArmyUnit, Battle, BattleEndReason, BattleReport, BattleRetreat, BattleSide, BattleSurvivor, BattleWinner, BattleWipeout, CharacterId,
-  CharacterMove, CharacterState, Chronicle, CityId, CityState, DefenseDraft, Entry, FactionDestroyed, FactionId, GameState, GovernorAppointment, Imprisonment,
-  InvasionOrder, MercenaryState, Movement, SoldierReturn,
+  CharacterMove, CharacterState, Chronicle, CityId, CityState, DefenseDraft, Entry, GameState, GovernorAppointment, Imprisonment,
+  InvasionOrder, MercenaryState, SoldierReturn,
 } from './types'
-import { relicsOf, withoutRelicItem, withRelics } from './relics/box'
+import { withoutRelicItem } from './relics/box'
 import { releaseEquipment } from './relics/equipment'
 import { isSummon } from './summons/character'
 import { releaseSummons, removeSummons, withSummonHp } from './summons/summons'
@@ -48,9 +50,13 @@ export function cancelOrder(state: GameState, orderId: string): GameState {
   return { ...state, orders: state.orders.filter((o) => o.id !== orderId) }
 }
 
-/** Why the active faction cannot end its strategy phase now, or null: a faction the player plays has research points 宙に浮いた (mustChooseResearch) */
+/**
+ * Why the active faction cannot end its strategy phase now, or null: a faction the player plays is to choose the
+ * successor of its head executed (pendingSuccession), or has research points 宙に浮いた (mustChooseResearch)
+ */
 export function endFactionTurnProblem(state: GameState): string | null {
   if (state.phase !== 'strategy' || !state.activeFaction) return '戦略フェーズではありません'
+  if (state.pendingSuccession.includes(state.activeFaction)) return '後継者を選んでください'
   if (isPlayerFaction(state, state.activeFaction) && mustChooseResearch(state, state.activeFaction)) return '研究先を選んでください'
   return null
 }
@@ -60,7 +66,8 @@ export function endFactionTurnProblem(state: GameState): string | null {
  * after the last one the progress phase (進行フェーズ, 'march') starts with every
  * order queued in the factions' turn order (by 国力), each faction's in the order they were made.
  * Its moves come first (the move part: runMovements), then the invasions one by one (the invasion part).
- * As it starts the prisoners may escape (runEscapes), riding off in its moves, and those serving nobody go on (runRoaming).
+ * As it starts the releases and persuasions of prisoners ordered are carried out (runPrisonerOrders), then the
+ * prisoners may escape (runEscapes), riding off in its moves, and those serving nobody go on (runRoaming).
  */
 export function endFactionTurn(state: GameState, random: () => number = Math.random): GameState {
   const problem = endFactionTurnProblem(state)
@@ -72,7 +79,7 @@ export function endFactionTurn(state: GameState, random: () => number = Math.ran
   // Stable sort: one faction's orders keep the order they were made in
   const queue = [...state.orders].sort((a, b) => rank(a.factionId) - rank(b.factionId)).map((o) => o.id)
   return {
-    ...runRoaming(runEscapes(state, random), random), phase: 'march', activeFaction: null,
+    ...runRoaming(runEscapes(runPrisonerOrders(state, random), random), random), phase: 'march', activeFaction: null,
     march: { moved: false, queue, owners: state.cityOwners, current: null, entry: null, decision: null, confirmed: [] },
   }
 }
@@ -265,10 +272,15 @@ function createBattle(state: GameState, order: InvasionOrder, army: { knights: C
   }
 }
 
-/** Every battle fought: the cities' economy runs (runEconomy), then the next turn's strategy phase starts */
+/**
+ * Every battle fought: the cities' economy runs (runEconomy), then the next turn's strategy phase starts (a faction
+ * still to choose a successor with nobody left to choose falls: settleSuccessions)
+ */
 function startTurn(state: GameState): GameState {
   const turn = state.turn + 1
-  const next: GameState = { ...runEconomy(state, turn), turn, phase: 'strategy', orders: [], moveOrders: [], transportOrders: [], prisonerOrders: [], march: null }
+  const next: GameState = settleSuccessions({
+    ...runEconomy(state, turn), turn, phase: 'strategy', orders: [], moveOrders: [], transportOrders: [], prisonerOrders: [], march: null,
+  })
   return { ...next, activeFaction: turnOrder(next)[0] ?? null }
 }
 
@@ -558,42 +570,6 @@ export function resolveBattle(
     : resolved
   // The relics those captured, wandering or released wore stay in the box of the faction they served; summoned units serving nobody are gone
   return releaseSummons(releaseEquipment(destroyed))
-}
-
-/**
- * A faction that lost its last city (`cityId`, to `by`) is destroyed: every knight of it (`served`, as the battle
- * started: some wandered off in it) wanders (放浪) from that city with a grudge against `by`, those on a move or a
- * transport too (their movements end), and the event is told (FactionDestroyed). The contracts of its mercenaries end
- * there, without a grudge. Its knights held prisoner stay prisoners, of no faction
- * (they no longer escape); the prisoners it was taking along on its moves and transports are set free where they are (escapeOf).
- * Its relics go into the box of `by` as they are, those 法王府 is repairing too (nobody wearing them: resolveBattle releases them).
- * Its summoned units are gone, and it has no head (君主) any more
- */
-function destroyFaction(state: GameState, factionId: FactionId, cityId: CityId, by: FactionId, served: readonly CharacterId[]): GameState {
-  const knights = served.filter((id) => !hasOwnSoldiers(id)).sort()
-  const characters: Record<string, CharacterState> = { ...state.characters }
-  for (const id of knights) {
-    const c = characters[id]
-    characters[id] = c.prisoner ? { ...c, factionId: null } : wanderer(cityId, by)
-  }
-  const event: FactionDestroyed = { id: `event-${state.serial}`, kind: 'factionDestroyed', turn: state.turn, factionId, cityId, by, knights }
-  let serial = state.serial + 1
-  const movements: Movement[] = []
-  for (const m of state.movements) {
-    if (m.factionId !== factionId) {
-      movements.push(m)
-      continue
-    }
-    for (const id of m.prisoners ?? []) {
-      const escape = escapeOf({ ...state, characters }, id, m.route[0], `escape-${serial++}`)
-      characters[id] = escape.character
-      if (escape.movement) movements.push(escape.movement)
-    }
-  }
-  const relics = withRelics(withRelics(state, by, [...relicsOf(state, by), ...relicsOf(state, factionId)]), factionId, []).relics
-  const rulers = Object.fromEntries(Object.entries(state.rulers).filter(([id]) => id !== factionId))
-  const destroyed: GameState = removeSummons({ ...state, characters, rulers, movements, relics, events: [...state.events, event], serial }, served.filter(isSummon))
-  return served.filter((id) => destroyed.mercenaries[id]?.contract).reduce((next, id) => endContract(next, id, cityId), destroyed)
 }
 
 /** The event told to the player is dropped */

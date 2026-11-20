@@ -267,6 +267,21 @@ describe('the notices', () => {
     expect(eventView({ id: 'e', kind: 'mercenaryUnpaid', turn: 7, factionId: 'carta', characterId: '042' }).message).toContain('ドゥンダリン盾隊')
   })
 
+  it('tells a head succeeded, and a faction fallen with nobody to succeed its head', () => {
+    const succeeded = eventView({ id: 'e', kind: 'rulerSucceeded', turn: 3, factionId: 'leonis', characterId: '041', previous: '039' })
+    expect(succeeded).toMatchObject({
+      title: '君主の継承', message: 'ヨハン・レオニスがレオニス帝国の皇帝を継ぎました。', details: [{ label: '先代', value: 'マクシミリアン・レオニス十三世' }], knights: ['041'],
+    })
+    expect(succeeded.cutIn).toBeUndefined()
+    const collapsed = eventView({ id: 'e', kind: 'factionCollapsed', turn: 3, factionId: 'sede', ruler: '001', by: 'leonis', cities: ['P000'] })
+    expect(collapsed).toMatchObject({ cutIn: { template: 'faction_destruction', text: '法王府滅亡' }, title: '勢力滅亡' })
+    expect(collapsed.details).toEqual([
+      { label: '処断された君主', value: 'セラフィナ・ルクス' }, { label: '処断した勢力', value: 'レオニス帝国' }, { label: '中立になった都市', value: expect.any(String) },
+    ])
+    expect(eventView({ id: 'e', kind: 'factionCollapsed', turn: 3, factionId: 'sede', ruler: null, by: null, cities: [] }).details)
+      .toEqual([{ label: '中立になった都市', value: 'なし' }])
+  })
+
   it('tells a relic completed with its picture repaired', () => {
     const inCity = eventView({ id: 'e', kind: 'relicCompleted', turn: 2, factionId: 'carta', relicId: 'rifle', cityId: FLUEN })
     expect(inCity).toMatchObject({ sound: 'complete', title: '遺物の完成', message: 'ライフルが完成しました。', details: [{ label: '場所', value: 'フルーエン' }, { label: '使い道', value: '装備' }] })

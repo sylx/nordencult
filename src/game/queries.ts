@@ -2,7 +2,7 @@ import { INDIRECT_UNIT_TYPES, UNIT_TYPE_MAP } from '../data/unitTypes'
 import { MAX_SOLDIERS, MAX_UNITS, defaultUnitType, hasOwnSoldiers, isMercenary, ownSoldiers, unitTypesOf } from './army'
 import { isSummon } from './summons/character'
 import type {
-  ArmyUnit, Battle, BattleSide, CharacterId, CityId, DefenseDraft, FactionId, GameState, InvasionOrder, MoveOrder, Movement, TransportOrder,
+  ArmyUnit, Battle, BattleSide, CharacterId, CityId, DefenseDraft, FactionId, GameState, InvasionOrder, MoveOrder, Movement, PrisonerOrder, TransportOrder,
 } from './types'
 import { CITY_IDS, FACTION_IDS, areNeighbours, neighbours } from './world'
 
@@ -89,19 +89,27 @@ export const prisonerMovementOf = (state: GameState, characterId: CharacterId): 
 export const prisonerOrderOf = (state: GameState, characterId: CharacterId): MoveOrder | TransportOrder | undefined =>
   [...state.moveOrders, ...state.transportOrders].find((o) => o.prisoners?.includes(characterId))
 
-/** Prisoners in a city not being taken away, nor to be this turn */
+/** The release or persuasion of a prisoner ordered this turn, if any */
+export const prisonerActionOf = (state: GameState, characterId: CharacterId): PrisonerOrder | undefined =>
+  state.prisonerOrders.find((o) => o.prisoner === characterId)
+
+/** The persuasion a knight is to make this turn (説得役), if any */
+export const persuasionOf = (state: GameState, characterId: CharacterId): PrisonerOrder | undefined =>
+  state.prisonerOrders.find((o) => o.kind === 'persuade' && o.persuader === characterId)
+
+/** Prisoners in a city not being taken away, nor to be this turn, nor to be released or persuaded */
 export const availablePrisoners = (state: GameState, cityId: CityId): CharacterId[] =>
-  prisonersIn(state, cityId).filter((id) => !prisonerMovementOf(state, id) && !prisonerOrderOf(state, id))
+  prisonersIn(state, cityId).filter((id) => !prisonerMovementOf(state, id) && !prisonerOrderOf(state, id) && !prisonerActionOf(state, id))
 
 /** The move or transport (there or riding back) a character is away on, if any */
 export const movementOf = (state: GameState, characterId: CharacterId): Movement | undefined =>
   state.movements.find((m) => m.knights.includes(characterId))
 
-/** 移動中, 輸送中 (a transport's knight riding back too) or 脱走中 for a character away on a movement, or null */
+/** 移動中, 輸送中 (a transport's knight riding back too), 脱走中 or 帰参中 (released) for a character away on a movement, or null */
 export function awayReason(state: GameState, characterId: CharacterId): string | null {
   const movement = movementOf(state, characterId)
   if (!movement) return null
-  return movement.kind === 'escape' ? '脱走中' : movement.kind ? '輸送中' : '移動中'
+  return movement.kind === 'escape' ? (movement.released ? '帰参中' : '脱走中') : movement.kind ? '輸送中' : '移動中'
 }
 
 /** Characters in a city now, in id order: those serving there and not away (they defend it) */
@@ -122,7 +130,8 @@ export const transportOrderOf = (state: GameState, characterId: CharacterId): Tr
 
 /**
  * What keeps a character from being given an order or an assignment now: away on a movement (awayReason), or sent on
- * an invasion, a move or a transport this turn (侵攻予約中, 移動予約中, 輸送予約中); null when free.
+ * an invasion, a move or a transport this turn (侵攻予約中, 移動予約中, 輸送予約中), or to persuade a prisoner
+ * (説得予約中: PERSUADING, staying in the city; it keeps no assignment from them); null when free.
  * A knight's assignment (領主・内政担当官) does not keep them from an order, but an officer cannot take a transport
  * (transportKnightProblem)
  */
@@ -130,8 +139,12 @@ export function engagementOf(state: GameState, characterId: CharacterId): string
   return awayReason(state, characterId)
     ?? (orderOf(state, characterId) ? '侵攻予約中'
       : moveOrderOf(state, characterId) ? '移動予約中'
-      : transportOrderOf(state, characterId) ? '輸送予約中' : null)
+      : transportOrderOf(state, characterId) ? '輸送予約中'
+      : persuasionOf(state, characterId) ? PERSUADING : null)
 }
+
+/** What engagementOf says of a knight to persuade a prisoner this turn */
+export const PERSUADING = '説得予約中'
 
 /** Characters in a city not yet sent on an invasion, a move or a transport */
 export const availableKnights = (state: GameState, cityId: CityId): CharacterId[] =>

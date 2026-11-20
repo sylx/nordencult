@@ -4,6 +4,7 @@ import { SCENE_BGM } from '../audio/sceneBgm'
 import { GameSaveWindow } from '../components/GameSaveWindow'
 import { DebugConsole } from '../debug/DebugConsole'
 import { GameContext, createInitialState } from '../game'
+import { autosaveOffSearch } from '../save'
 import { DialogueLayer } from './DialogueLayer'
 import { SCENES } from './registry'
 import { SceneContext } from './sceneContext'
@@ -67,11 +68,11 @@ interface BoundaryProps {
  * A scene that cannot be drawn (a state it does not expect, as a save gone wrong might hold) does not take the game
  * down: the player can load a save or start a new game, either of which starts the scene over (its key changes)
  */
-class SceneBoundary extends Component<BoundaryProps, { failed: boolean; loading: boolean }> {
-  state = { failed: false, loading: false }
+class SceneBoundary extends Component<BoundaryProps, { failed: boolean; loading: boolean; message: string | null }> {
+  state = { failed: false, loading: false, message: null as string | null }
 
-  static getDerivedStateFromError() {
-    return { failed: true }
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, message: error instanceof Error ? error.message : String(error) }
   }
 
   componentDidCatch(error: unknown) {
@@ -83,9 +84,12 @@ class SceneBoundary extends Component<BoundaryProps, { failed: boolean; loading:
     return (
       <div className="scene-error">
         <p>画面を表示できませんでした。セーブをロードするか、最初から始めてください。</p>
+        {this.state.message && <p className="scene-error__detail">{this.state.message}</p>}
         <div className="scene-error__actions">
           <button type="button" onClick={() => this.setState({ loading: true })}>ロード</button>
           <button type="button" onClick={this.props.onNewGame}>はじめから</button>
+          {/* Reloads the page as a new game that neither reads nor writes the autosave (?autosave=off) */}
+          <button type="button" onClick={() => { window.location.search = autosaveOffSearch(window.location.search) }}>オートセーブなしで始める</button>
         </div>
         {this.state.loading && <GameSaveWindow saveDisabledReason="この画面ではセーブできません" onClose={() => this.setState({ loading: false })} />}
       </div>

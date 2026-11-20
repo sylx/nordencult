@@ -26,7 +26,7 @@ import {
   assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
   availableTechs, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
-  isRuler, MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
+  isRuler, MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, persuasionOf, prisonerActionOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
   turnsToNextTier, unitAbilities, unitTypesOf, viewFaction, type CityConstruction, type CityLogStat,
   type BattleReport, type CityChangeStat, type GameEvent, type GameState, type RelicItem, type RelicWork, type Season,
 } from '../../game'
@@ -219,6 +219,9 @@ export function knightView(game: GameState, id: string): KnightView {
   // A prisoner being taken away, or to be this turn
   const carried = prisonerMovementOf(game, id)
   const carriedOrder = prisonerOrderOf(game, id)
+  // A prisoner to be released or persuaded this turn, and a knight to persuade one
+  const prisonerAction = prisonerActionOf(game, id)
+  const persuasion = persuasionOf(game, id)
   return {
     id,
     name: character.name,
@@ -234,6 +237,7 @@ export function knightView(game: GameState, id: string): KnightView {
     subtitle: [
       CHARACTER_TYPE_LABELS[character.type],
       ...(prisoner ? ['捕虜'] : []),
+      ...(prisonerAction ? [prisonerAction.kind === 'release' ? '解放予約中' : '登用予約中'] : []),
       ...(carriedOrder ? [`${cityName(carriedOrder.to)}へ移送予約中`] : []),
       ...(carried ? [`${cityName(carried.to)}へ移送中`] : []),
       ...(headOf ? [`${headOf.name}${headOf.patriarchLabel}`] : []),
@@ -241,6 +245,7 @@ export function knightView(game: GameState, id: string): KnightView {
       ...(order ? [`${cityName(order.to)}へ侵攻予約中`] : []),
       ...(moveOrder ? [`${cityName(moveOrder.to)}へ移動予約中`] : []),
       ...(transportOrder ? [`${cityName(transportOrder.to)}へ輸送予約中`] : []),
+      ...(persuasion ? [`${CHARACTER_MAP[persuasion.prisoner]?.name ?? persuasion.prisoner}を説得予約中`] : []),
       ...(movement ? [`${cityName(movement.to)}へ${movement.kind === 'return' ? '帰還中' : away}`] : []),
     ].join(' / '),
     // A summoned unit shows its HP, attack and defense in place of its abilities
@@ -740,7 +745,31 @@ export function eventView(event: GameEvent): EventView {
       knights: [],
     }
   }
+  if (event.kind === 'rulerSucceeded') {
+    const faction = FACTION_MAP[event.factionId]
+    const name = CHARACTER_MAP[event.characterId]?.name ?? event.characterId
+    return {
+      title: '君主の継承',
+      message: `${name}が${faction?.name ?? event.factionId}の${faction?.patriarchLabel ?? '君主'}を継ぎました。`,
+      details: [{ label: '先代', value: CHARACTER_MAP[event.previous]?.name ?? event.previous }],
+      knights: [event.characterId],
+    }
+  }
   const faction = FACTION_MAP[event.factionId]?.name ?? event.factionId
+  if (event.kind === 'factionCollapsed') {
+    return {
+      cutIn: { template: 'faction_destruction', text: `${faction}滅亡`, subText: dateLabel(event.turn) },
+      cut: 'faction_destruction',
+      title: '勢力滅亡',
+      message: `${faction}は君主を処断され、跡を継ぐ者もなく滅亡しました。`,
+      details: [
+        ...(event.ruler ? [{ label: '処断された君主', value: CHARACTER_MAP[event.ruler]?.name ?? event.ruler }] : []),
+        ...(event.by ? [{ label: '処断した勢力', value: FACTION_MAP[event.by]?.name ?? event.by }] : []),
+        { label: '中立になった都市', value: event.cities.map(cityName).join('・') || 'なし' },
+      ],
+      knights: [],
+    }
+  }
   return {
     cutIn: { template: 'faction_destruction', text: `${faction}滅亡`, subText: dateLabel(event.turn) },
     cut: 'faction_destruction',

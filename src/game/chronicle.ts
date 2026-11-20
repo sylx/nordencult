@@ -1,10 +1,11 @@
 import type {
   Battle, BattleFate, BattleRecord, BattleRecordUnit, BattleRetreat, BattleSide, BattleSurvivor, BattleWinner, BattleWipeout, BattleEndReason,
-  CharacterId, Chronicle, CityChronicle, CityChronicleEvent, CityId, CityRecord, GameState, Imprisonment,
+  CharacterId, Chronicle, CityChronicle, CityChronicleEvent, CityId, CityRecord, GameState, Imprisonment, PrisonerRecord,
 } from './types'
 
 /**
- * 記録 (GameState.chronicle): each city's numbers turn by turn and the battles fought, only ever added to.
+ * 記録 (GameState.chronicle): each city's numbers turn by turn, the battles fought and what was done with the
+ * prisoners, only ever added to.
  * The rules never read it: only the screens and the debug console do
  */
 
@@ -25,6 +26,13 @@ export function withCityNumbers(chronicle: Chronicle, cityId: CityId, numbers: C
   }
   return { ...chronicle, cities: { ...chronicle.cities, [cityId]: next } }
 }
+
+/** With what a faction did with a prisoner */
+export const withPrisonerRecord = (chronicle: Chronicle, record: PrisonerRecord): Chronicle =>
+  ({ ...chronicle, prisoners: [...chronicle.prisoners ?? [], record] })
+
+/** What the factions did with their prisoners, oldest first */
+export const prisonerRecords = (state: Pick<GameState, 'chronicle'>): readonly PrisonerRecord[] => state.chronicle.prisoners ?? []
 
 export function withCityEvent(chronicle: Chronicle, cityId: CityId, event: CityChronicleEvent): Chronicle {
   const city = chronicle.cities[cityId] ?? NO_CITY

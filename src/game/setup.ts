@@ -98,7 +98,7 @@ export function createInitialState(playerFactions: readonly FactionId[] = [DEFAU
     summons: {},
     mercenaryStanding: Object.fromEntries(FACTION_LIST.map((f) => [f.id, 0])),
     lastEconomy: null,
-    chronicle: Object.entries(cities).reduce<Chronicle>((chronicle, [id, city]) => withCityNumbers(chronicle, id, cityRecord(city, id, 1)), { cities: {}, battles: [] }),
+    chronicle: Object.entries(cities).reduce<Chronicle>((chronicle, [id, city]) => withCityNumbers(chronicle, id, cityRecord(city, id, 1)), { cities: {}, battles: [], prisoners: [] }),
     orders: [],
     moveOrders: [],
     transportOrders: [],

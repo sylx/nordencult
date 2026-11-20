@@ -1,0 +1,54 @@
+/* The window split into the city along the top, the prisoners' cards and the button back along the bottom */
+.norden-prisoner-layout { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; gap: 5px; height: 100%; min-height: 0; color: var(--norden-text); }
+
+.norden-prisoner-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; padding: 2px 4px 6px; color: var(--norden-text-muted); font-size: 14px; }
+.norden-prisoner-city b { margin-right: 2px; color: var(--norden-text-highlight); font-size: 22px; font-weight: 700; }
+.norden-prisoner-count { font-variant-numeric: tabular-nums; }
+
+.norden-prisoner-section { min-width: 0; min-height: 0; }
+.norden-prisoner-scroll { flex: 1 1 auto; }
+/* One or two cards, large and centred; more stack and scroll */
+.norden-prisoner-cards { display: grid; justify-items: center; gap: 14px; padding: 4px 4px 8px; }
+
+.norden-prisoner-card { box-sizing: border-box; display: flex; align-items: stretch; gap: 20px; width: min(860px, 100%); padding: 16px 20px; color: var(--norden-ink); }
+.norden-prisoner-card.is-ordered { box-shadow: 0 0 0 2px #f4d98799; }
+.norden-prisoner-figure { flex: none; width: 200px; aspect-ratio: 2 / 3; overflow: hidden; }
+.norden-prisoner-figure > * { display: block; width: 100%; height: 100%; object-fit: contain; object-position: top; }
+.norden-prisoner-face { flex: none; width: 96px; height: 96px; }
+.norden-prisoner-body { display: grid; flex: 1 1 auto; align-content: start; gap: 14px; min-width: 0; }
+
+.norden-prisoner-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 16px; }
+.norden-prisoner-name { grid-column: 1; margin: 0; font-size: 26px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.norden-prisoner-title { grid-column: 1; color: var(--norden-ink-accent); font-size: 13px; font-weight: 700; }
+/* How long they have been held, to the right of the name */
+.norden-prisoner-months { grid-column: 2; grid-row: 1 / span 2; align-self: start; margin: 0; color: var(--norden-ink-soft); font-size: 13px; white-space: nowrap; }
+.norden-prisoner-months b { margin: 0 3px; color: var(--norden-ink-strong); font-family: Georgia, 'Times New Roman', serif; font-size: 32px; font-variant-numeric: tabular-nums; }
+
+.norden-prisoner-facts { display: grid; gap: 6px; margin: 0; }
+.norden-prisoner-facts > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: baseline; gap: 12px; padding-bottom: 5px; border-bottom: 1px solid #7a4f1733; font-size: 14px; }
+.norden-prisoner-facts dt { color: var(--norden-ink-soft); font-size: 12px; }
+.norden-prisoner-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin: 0; font-weight: 700; }
+.norden-prisoner-emblem { width: 22px; height: 22px; object-fit: contain; }
+.norden-prisoner-fallen { padding: 0 6px; color: #fff4d0; background: var(--norden-ink-bad); border-radius: 3px; font-size: 11px; }
+.norden-prisoner-personality { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 0; list-style: none; }
+.norden-prisoner-personality li { padding: 0 8px; background: #7a4f171f; border: 1px solid #7a4f1755; border-radius: 10px; font-size: 12px; font-weight: 400; }
+
+.norden-prisoner-body .norden-knight-stats { gap: 6px; }
+.norden-prisoner-body .norden-knight-stat { min-width: 46px; }
+.norden-prisoner-body .norden-knight-stat b { font-size: 22px; }
+
+.norden-prisoner-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 4px; }
+.norden-prisoner-order { flex: 1 1 auto; margin: 0; color: var(--norden-ink-accent); font-size: 15px; font-weight: 700; }
+.norden-prisoner-reasons { display: grid; gap: 2px; margin: 0; padding: 0; color: var(--norden-ink-bad); font-size: 12px; list-style: none; }
+
+.norden-prisoner-relation { color: var(--norden-text-gold); }
+
+.norden-prisoner-confirm-text { margin: 0; }
+.norden-prisoner-warnings { display: grid; gap: 4px; margin: 12px 0 0; padding: 8px 12px; color: var(--norden-text-warn); background: #0004; border: 1px solid #ffb07055; border-radius: 4px; font-size: 13px; line-height: 1.6; list-style: none; text-align: left; }
+
+.norden-prisoner-footer { display: flex; justify-content: flex-end; padding: 10px 4px 4px; }
+
+@media (max-width: 720px) {
+  .norden-prisoner-card { flex-direction: column; align-items: center; }
+  .norden-prisoner-figure { width: 140px; }
+}

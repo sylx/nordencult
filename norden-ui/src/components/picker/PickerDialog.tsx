@@ -15,13 +15,15 @@ export interface PickerDialogProps {
   /** Nothing chosen yet: 決定 cannot be pressed */
   confirmDisabled?: boolean
   onConfirm: () => void
-  onCancel: () => void
+  /** Omitted: it cannot be put off (no やめる; Escape and a click outside do nothing), e.g. choosing a successor */
+  onCancel?: () => void
   className?: string
 }
 
 /**
  * A modal window to choose something from a list, with 決定 and やめる, over the whole page (rendered into the body, so a window
  * it opens from does not clip it). Escape (or a click outside) is やめる; it takes the key before the screen or window under it
+ * (without onCancel too, so that nothing under it closes)
  */
 export default function PickerDialog({
   title, message, children, confirmLabel = '決定', cancelLabel = 'やめる', confirmDisabled = false, onConfirm, onCancel, className = '',
@@ -33,14 +35,14 @@ export default function PickerDialog({
       if (event.key !== 'Escape') return
       event.preventDefault()
       event.stopImmediatePropagation()
-      onCancel()
+      onCancel?.()
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [onCancel])
 
   return createPortal(
-    <div className="norden-picker-backdrop" onClick={onCancel}>
+    <div className="norden-picker-backdrop" onClick={onCancel && (() => onCancel())}>
       <div role="dialog" aria-modal="true" aria-label={title} aria-describedby={message ? messageId : undefined}
         className="norden-picker-dialog-wrap" onClick={event => event.stopPropagation()}>
         <ThinFrameWithTitle as="div" title={title} className={`norden-picker-dialog ${className}`}>
@@ -48,7 +50,7 @@ export default function PickerDialog({
           <div className="norden-picker-body">{children}</div>
           <div className="norden-picker-actions">
             <Button size="small" variant="primary" disabled={confirmDisabled} onClick={onConfirm}>{confirmLabel}</Button>
-            <Button size="small" onClick={onCancel}>{cancelLabel}</Button>
+            {onCancel && <Button size="small" onClick={onCancel}>{cancelLabel}</Button>}
           </div>
         </ThinFrameWithTitle>
       </div>

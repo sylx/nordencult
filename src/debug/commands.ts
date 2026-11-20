@@ -9,7 +9,7 @@ import { UNIT_TYPE_MAP } from '../data/unitTypes'
 import { SCENES, isDialogueId, type DialogueId } from '../dialogue'
 import {
   awayReason, createInitialState, battlesOf, characterOf, charactersIn, cityEvents, cityRecords, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
-  debugSetMercenarySoldiers, debugSetStanding, endFactionTurn, setFlag, factionPower, governorOf, isMercenary, isPlayerFaction, isRecovering, isRuler, mercenaryAt, movementOf, ownerOf, prisonerMonths, prisonerMovementOf, prisonersIn, relicsOf, researchOf, researchOutput, resolveBattle, rulerOf, turnOrder, unitTypesOf, viewFaction,
+  debugSetMercenarySoldiers, debugSetStanding, endFactionTurn, setFlag, factionPower, governorOf, isMercenary, isPlayerFaction, isRecovering, isRuler, addPrisonerOrder, cancelPrisonerOrder, debugExecute, debugSetPrisonerMonths, executionDeserters, executionGrudges, holderOf, persuadeChance, persuadeFactors, persuaderProblem, persuaders, prisonerActionOf, prisonerProblem, prisonerRecords, relationTo, succeed, successorCandidates, mercenaryAt, movementOf, ownerOf, prisonerMonths, prisonerMovementOf, prisonersIn, relicsOf, researchOf, researchOutput, resolveBattle, rulerOf, turnOrder, unitTypesOf, viewFaction,
   type BattleFate, type BattleSide, type BattleWinner, type CityChronicleEvent, type CityConstruction, type CityLogStat, type CityId, type DebugCityField, type FactionId, type GameState, type GameStore, type RelicItem,
 } from '../game'
 import {
@@ -107,6 +107,31 @@ function flagValue(word: string): boolean | number {
 }
 
 const factionOf = (args: readonly string[], index: number, state: GameState): FactionId => args[index] ?? viewFaction(state)
+
+/** A prisoner of the game, any faction's */
+const prisonerArg: Arg = {
+  name: 'prisoner',
+  candidates: ({ store }) => Object.keys(store.getState().characters).sort()
+    .filter((id) => store.getState().characters[id].prisoner).map((id) => ({ value: id, label: CHARACTER_MAP[id]?.name ?? id })),
+}
+
+const percent = (chance: number) => `${Math.round(chance * 1000) / 10}%`
+const signedPercent = (value: number) => `${value >= 0 ? '+' : ''}${Math.round(value * 1000) / 10}%`
+
+/** The release or persuasion ordered for a prisoner this turn, in words */
+function prisonerOrderLabel(state: GameState, id: string): string {
+  const order = prisonerActionOf(state, id)
+  if (!order) return ''
+  return order.kind === 'release' ? '解放' : `登用（説得役 ${CHARACTER_MAP[order.persuader]?.name ?? order.persuader}）`
+}
+
+/** What became of a faction whose head was executed: its new head, the successor still to choose, or its fall */
+function rulerChangeLabel(state: GameState, factionId: FactionId): string {
+  const ruler = rulerOf(state, factionId)
+  if (ruler) return `${factionName(factionId)} の君主: ${CHARACTER_MAP[ruler]?.name ?? ruler}`
+  if (state.pendingSuccession.includes(factionId)) return `${factionName(factionId)} は後継者を選ぶ（faction succeed）`
+  return `${factionName(factionId)} は後継者がなく滅亡した`
+}
 
 const cityLabel = (id: CityId | null) => (id ? `${CITY_MAP[id]?.name ?? id} (${id})` : 'なし')
 const techLabel = (id: string | null) => (id ? TECH_MAP[id]?.name ?? id : 'なし')
@@ -258,6 +283,36 @@ export const DEBUG_COMMANDS: readonly Command[] = [
               `${knightsOf(state, f.id)}`, `${factionPower(state, f.id)}`,
             ]),
           ])
+        },
+      },
+      {
+        name: 'ruler', summary: '勢力の君主（勢力を省くと全勢力。後継者を選ぶ勢力も）', args: [{ ...factionArg, optional: true }],
+        run: ([factionId], { store }) => {
+          const state = store.getState()
+          const ids = factionId ? [factionId] : FACTION_LIST.map((f) => f.id)
+          return table([
+            ['勢力', '君主', '状態', '後継者の候補'],
+            ...ids.map((id) => {
+              const ruler = rulerOf(state, id)
+              const pending = state.pendingSuccession.includes(id)
+              return [
+                factionName(id), ruler ? `${CHARACTER_MAP[ruler]?.name ?? ruler} (${ruler})` : pending ? '（後継者を選ぶ）' : 'なし',
+                ruler ? (state.characters[ruler]?.prisoner ? '捕虜' : isRuler(state, ruler) ? '' : '勢力を離れた') : citiesOf(state, id).length === 0 ? '滅亡' : '',
+                pending ? `${successorCandidates(state, id).length}人` : '',
+              ]
+            }),
+          ])
+        },
+      },
+      {
+        name: 'succeed', summary: '騎士を勢力の君主にする（後継者の選択。手番の条件なし）', args: [knightArg, viewedFactionArg],
+        run: (args, { store }) => {
+          const state = store.getState()
+          const id = args[0]
+          const factionId = factionOf(args, 1, state)
+          if (!successorCandidates(state, factionId).includes(id)) throw new DebugError(`${CHARACTER_MAP[id]?.name ?? id} は ${factionName(factionId)} に仕える騎士ではありません`)
+          store.update((s) => succeed(s, factionId, id))
+          return `${CHARACTER_MAP[id].name} が ${factionName(factionId)} の君主になった`
         },
       },
       {
@@ -556,6 +611,124 @@ export const DEBUG_COMMANDS: readonly Command[] = [
           if (factionId === owner) throw new DebugError(`${cityLabel(cityId)} は ${name} の勢力の都市です`)
           store.update((s) => debugImprison(s, id, cityId))
           return `${name} を ${cityLabel(cityId)}（${factionName(owner)}）の捕虜にした`
+        },
+      },
+    ],
+  },
+  {
+    name: 'prisoner', summary: '捕虜を見る・解放・登用・処断する',
+    subcommands: [
+      {
+        name: 'list', summary: '捕虜の一覧（捕らえている勢力・都市・元の勢力・捕縛からの月数・予約）', args: [{ ...factionArg, optional: true }],
+        run: ([factionId], { store }) => {
+          const state = store.getState()
+          const ids = Object.keys(state.characters).sort()
+            .filter((id) => state.characters[id].prisoner && (!factionId || holderOf(state, id) === factionId))
+          if (ids.length === 0) return '捕虜はいません'
+          return table([
+            ['id', '捕虜', '捕らえている勢力', '都市', '元の勢力', '月数', '予約'],
+            ...ids.map((id) => {
+              const { cityId, factionId: from } = state.characters[id]
+              const holder = holderOf(state, id)
+              return [
+                id, CHARACTER_MAP[id]?.name ?? id, holder ? factionName(holder) : 'なし', cityLabel(cityId), from ? factionName(from) : '滅亡',
+                `${prisonerMonths(state, id)}ヶ月目${isRuler(state, id) ? '（君主）' : ''}`, prisonerOrderLabel(state, id),
+              ]
+            }),
+          ])
+        },
+      },
+      {
+        name: 'release', summary: '捕虜の解放を予約する（手番の勢力の捕虜）', args: [prisonerArg],
+        run: ([id], { store }) => {
+          const state = store.getState()
+          store.update((s) => addPrisonerOrder(s, { kind: 'release', factionId: state.activeFaction ?? '', prisoner: id }))
+          return `${CHARACTER_MAP[id].name} の解放を予約した（進行フェーズの始めに解放）`
+        },
+      },
+      {
+        name: 'persuade', summary: '捕虜の登用（説得）を予約する（手番の勢力の捕虜。説得役は同じ都市の騎士）', args: [prisonerArg, { ...knightArg, name: 'persuader' }],
+        run: ([id, persuader], { store }) => {
+          const state = store.getState()
+          store.update((s) => addPrisonerOrder(s, { kind: 'persuade', factionId: state.activeFaction ?? '', prisoner: id, persuader }))
+          return `${CHARACTER_MAP[id].name} の説得を予約した（説得役 ${CHARACTER_MAP[persuader].name}、成功率 ${percent(persuadeChance(state, id, persuader))}）`
+        },
+      },
+      {
+        name: 'cancel', summary: '捕虜の解放・登用の予約を取り消す', args: [prisonerArg],
+        run: ([id], { store }) => {
+          const order = prisonerActionOf(store.getState(), id)
+          if (!order) throw new DebugError(`${CHARACTER_MAP[id].name} の予約はありません`)
+          store.update((s) => cancelPrisonerOrder(s, order.id))
+          return `${CHARACTER_MAP[id].name} の予約を取り消した`
+        },
+      },
+      {
+        name: 'chance', summary: '登用の成功率と内訳（説得役を省くと説得できる騎士ごと）', args: [prisonerArg, { ...knightArg, name: 'persuader', optional: true }],
+        run: ([id, persuader], { store }) => {
+          const state = store.getState()
+          if (!state.characters[id]?.prisoner) throw new DebugError(`${CHARACTER_MAP[id]?.name ?? id} は捕虜ではありません`)
+          const problem = prisonerProblem(state, id, 'persuade')
+          if (!persuader) {
+            const ids = persuaders(state, id)
+            if (ids.length === 0) return `説得できる騎士がいません${problem ? `（${problem}）` : ''}`
+            return [
+              ...(problem ? [`登用できません: ${problem}`] : []),
+              ...table([
+                ['id', '説得役', '魅力', '関係', '成功率'],
+                ...ids.map((p) => [p, CHARACTER_MAP[p]?.name ?? p, `${CHARACTER_MAP[p]?.charm ?? ''}`, relationTo(id, p) ?? '', percent(persuadeChance(state, id, p))]),
+              ]),
+            ]
+          }
+          return [
+            ...(problem ? [`登用できません: ${problem}`] : []),
+            ...(persuaderProblem(state, id, persuader) ? [`説得役になれません: ${persuaderProblem(state, id, persuader)}`] : []),
+            ...table([
+              ['要素', '値'],
+              ...persuadeFactors(state, id, persuader).map((f) => [f.label, signedPercent(f.value)]),
+              ['成功率（0〜95%）', percent(persuadeChance(state, id, persuader))],
+            ]),
+          ]
+        },
+      },
+      {
+        name: 'execute', summary: '捕虜をその場で処断する（どの勢力の捕虜でも。手番の条件なし）', args: [prisonerArg],
+        run: ([id], { store }) => {
+          const state = store.getState()
+          const deserters = executionDeserters(state, id)
+          const grudges = executionGrudges(state, id)
+          const head = isRuler(state, id) ? state.characters[id].factionId : null
+          store.update((s) => debugExecute(s, id))
+          const after = store.getState()
+          return [
+            `${CHARACTER_MAP[id].name} を処断した`,
+            ...(deserters.length > 0 ? [`出奔: ${knightNames(deserters)}`] : []),
+            ...(grudges.length > 0 ? [`恨む: ${knightNames(grudges)}`] : []),
+            ...(head ? [rulerChangeLabel(after, head)] : []),
+          ]
+        },
+      },
+      {
+        name: 'months', summary: '捕縛からの月数を決める（1: このターンに捕らえた）', args: [prisonerArg, { name: 'months', int: true }],
+        run: ([id, months], { store }) => {
+          if (!store.getState().characters[id]?.prisoner) throw new DebugError(`${CHARACTER_MAP[id]?.name ?? id} は捕虜ではありません`)
+          store.update((s) => debugSetPrisonerMonths(s, id, Number(months)))
+          return `${CHARACTER_MAP[id].name}: 捕縛から${prisonerMonths(store.getState(), id)}ヶ月目`
+        },
+      },
+      {
+        name: 'history', summary: '捕虜の記録（解放・登用・処断。古い順）',
+        run: (_, { store }) => {
+          const records = prisonerRecords(store.getState())
+          if (records.length === 0) return '捕虜の記録はありません'
+          const kinds = { released: '解放', recruited: '登用', executed: '処断' }
+          return table([
+            ['年月', '', '捕虜', '勢力', '都市', '元の勢力', '月数', '説得役'],
+            ...records.map((r) => [
+              dateLabel(r.turn), kinds[r.kind], CHARACTER_MAP[r.prisoner]?.name ?? r.prisoner, factionName(r.by), cityLabel(r.cityId),
+              r.from ? factionName(r.from) : '滅亡', `${r.months}ヶ月目`, r.kind === 'recruited' ? CHARACTER_MAP[r.persuader]?.name ?? r.persuader : '',
+            ]),
+          ])
         },
       },
     ],

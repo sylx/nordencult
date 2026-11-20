@@ -6,11 +6,11 @@ import {
 } from '../economy/balance'
 import { commandProblem } from '../economy/domestic'
 import { GameRuleError } from '../errors'
-import { escapeOf } from '../movement'
+import { leaveMovements } from '../movement'
 import { moveOrderOf, movementOf, orderOf, transportOrderOf } from '../queries'
 import { releaseEquipment } from '../relics/equipment'
 import { wanderer } from '../roaming'
-import type { CharacterId, CharacterState, CityId, FactionId, GameState, MercenaryDealing, MercenaryRenewal, MercenaryState, Movement } from '../types'
+import type { CharacterId, CityId, FactionId, GameState, MercenaryDealing, MercenaryRenewal, MercenaryState } from '../types'
 import { neighbours } from '../world'
 
 /**
@@ -169,27 +169,10 @@ export function hireMercenary(state: GameState, cityId: CityId, id: CharacterId)
  * standing is theirs to do. A renewal they were asking for is off. They wear nothing of the faction's (releaseEquipment)
  */
 export function endContract(state: GameState, id: CharacterId, at: CityId): GameState {
-  const characters: Record<string, CharacterState> = { ...state.characters, [id]: wanderer(at) }
-  const movements: Movement[] = []
-  let serial = state.serial
-  for (const m of state.movements) {
-    if (!m.knights.includes(id)) {
-      movements.push(m)
-      continue
-    }
-    const knights = m.knights.filter((k) => k !== id)
-    if (knights.length > 0) {
-      movements.push({ ...m, knights })
-      continue
-    }
-    for (const prisoner of m.prisoners ?? []) {
-      const escape = escapeOf({ ...state, characters }, prisoner, m.route[0], `escape-${serial++}`)
-      characters[prisoner] = escape.character
-      if (escape.movement) movements.push(escape.movement)
-    }
-  }
+  const left = leaveMovements(state, id)
+  const characters = { ...left.characters, [id]: wanderer(at) }
   const events = state.events.filter((e) => !(e.kind === 'mercenaryRenewal' && e.characterId === id))
-  return releaseEquipment(withMercenary({ ...state, characters, movements, events, serial }, id, { contract: null }))
+  return releaseEquipment(withMercenary({ ...left, characters, events }, id, { contract: null }))
 }
 
 /** The faction ends a mercenary's contract (dismissed, not renewed, not paid): one short of soldiers does its standing harm */

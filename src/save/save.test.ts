@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHARACTER_START } from '../data/character'
 import {
-  addOrder, availableTechs, createGameStore, createInitialState, debugImprison, endFactionTurn, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
+  addOrder, addPrisonerOrder, availableTechs, createGameStore, createInitialState, debugImprison, endFactionTurn, executePrisoner, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
   type GameState,
 } from '../game'
 import { playing } from '../game/testing'
@@ -9,7 +9,7 @@ import { startAutosave } from './autosave'
 import { pack, unpack } from './codec'
 import { parseSave, SAVE_VERSION, toSave } from './format'
 import { migrate, MIGRATIONS, type Migration } from './migrate'
-import { isDebugStart, startSession } from './session'
+import { autosaveOffSearch, isDebugStart, startSession } from './session'
 import {
   AUTO_STORAGE_KEY, clearAuto, deleteSave, exportSave, hasAuto, listSaves, loadSave, MANUAL_SLOTS, mendChronicle, readAuto, readSave, SAVE_CAPACITY,
   savesSize, writeAuto, writeSave,
@@ -206,6 +206,27 @@ describe('the autosave\'s files', () => {
     expect(mendChronicle(chronicle, core)).toEqual(chronicle)
   })
 
+  it('keeps what was done with the prisoners, gives a chronicle from before them none, and cuts those ahead of the state', () => {
+    const state = executePrisoner(debugImprison(playing('leonis'), '015', 'P004'), '015')
+    expect(state.chronicle.prisoners).toHaveLength(1)
+    const { chronicle, ...core } = state
+    expect(mendChronicle(chronicle, core).prisoners).toEqual(chronicle.prisoners)
+    const old = { cities: chronicle.cities, battles: chronicle.battles } as unknown as typeof chronicle
+    expect(mendChronicle(old, core).prisoners).toEqual([])
+    expect(mendChronicle(chronicle, { ...core, turn: 0 }).prisoners).toEqual([])
+    const loaded = loadSave(JSON.stringify(toSave(state, 'slot-01', NOW)))
+    expect(loaded.ok && loaded.value.state.chronicle.prisoners).toEqual(chronicle.prisoners)
+  })
+
+  it('tells the prisoner orders and the heads that name no one in the game', () => {
+    const state = addPrisonerOrder(debugImprison(playing('leonis'), '015', 'P004'), { kind: 'persuade', factionId: 'leonis', prisoner: '015', persuader: '013' })
+    expect(saveProblems(state)).toEqual([])
+    const characters = Object.fromEntries(Object.entries(state.characters).filter(([id]) => id !== '013'))
+    expect(saveProblems({ ...state, characters })).toContainEqual(expect.stringContaining('騎士 013 がいません'))
+    expect(saveProblems({ ...state, rulers: { ...state.rulers, nowhere: '015' } })).toContainEqual(expect.stringContaining('勢力 nowhere'))
+    expect(saveProblems({ ...state, pendingSuccession: ['nowhere'] })).toContainEqual(expect.stringContaining('勢力 nowhere'))
+  })
+
   it('tells an autosave that cannot be read', () => {
     const storage = memoryStorage()
     storage.set(AUTO_STORAGE_KEY, '{oops')
@@ -335,6 +356,19 @@ describe('starting a session', () => {
     const session = startSession('?faction=leonis&faction=carta', storage)
     expect(session).toMatchObject({ autosave: false, state: { turn: 1, phase: 'strategy', playerFactions: ['leonis', 'carta'] } })
     expect(readAuto(storage)).toMatchObject({ kind: 'ok', state: { phase: 'march' } })
+  })
+
+  it('with ?autosave=off starts a new game of the default faction, leaving the autosave as it is', () => {
+    const storage = memoryStorage()
+    storage.set(AUTO_STORAGE_KEY, '{oops')
+    expect(isDebugStart('?autosave=off')).toBe(true)
+    expect(isDebugStart('?autosave=on')).toBe(false)
+    expect(startSession('?autosave=off', storage)).toEqual({ autosave: false, state: createInitialState(['carta']) })
+    expect(startSession('?autosave=off&faction=leonis', storage)).toMatchObject({ autosave: false, state: { playerFactions: ['leonis'] } })
+    // Not set aside: it is not read at all
+    expect(storage.get(AUTO_STORAGE_KEY)).toBe('{oops')
+    expect(autosaveOffSearch('')).toBe('?autosave=off')
+    expect(autosaveOffSearch('?faction=leonis&scene=title')).toBe('?faction=leonis&scene=title&autosave=off')
   })
 
   it('sets an autosave that cannot be read aside and starts a new game, telling why', () => {

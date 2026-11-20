@@ -210,7 +210,11 @@ export function mendChronicle(chronicle: Chronicle | null, state: Omit<GameState
       events: Array.isArray(kept.events) ? kept.events.filter((e) => e.turn <= state.turn) : [],
     }
   }
-  return { cities, battles: Array.isArray(chronicle?.battles) ? chronicle.battles.filter((b) => b.turn <= state.turn) : [] }
+  return {
+    cities,
+    battles: Array.isArray(chronicle?.battles) ? chronicle.battles.filter((b) => b.turn <= state.turn) : [],
+    prisoners: Array.isArray(chronicle?.prisoners) ? chronicle.prisoners.filter((p) => p.turn <= state.turn) : [],
+  }
 }
 
 export type AutoRead =

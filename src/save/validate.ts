@@ -59,7 +59,7 @@ export function saveProblems(state: GameState): string[] {
   const numbers: string[] = []
   unsavableNumbers(core, '', numbers)
   for (const path of numbers) add(`${path} が数ではありません`)
-  if (kindOf(chronicle.cities) !== 'object' || !Array.isArray(chronicle.battles)) add('記録（chronicle）の形が違います')
+  if (kindOf(chronicle.cities) !== 'object' || !Array.isArray(chronicle.battles) || !Array.isArray(chronicle.prisoners)) add('記録（chronicle）の形が違います')
 
   const faction = (id: unknown, where: string) => { if (typeof id !== 'string' || !FACTION_MAP[id]) add(`${where}: 勢力 ${String(id)} はデータにありません`) }
   const city = (id: unknown, where: string) => { if (typeof id !== 'string' || !CITY_MAP[id]) add(`${where}: 都市 ${String(id)} はデータにありません`) }

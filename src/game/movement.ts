@@ -2,7 +2,7 @@ import { isMercenary, mixMorale } from './army'
 import { assignmentLabel, assignmentOf, successorLord, withGovernor, withoutAssignee } from './economy/domestic'
 import { GameRuleError } from './errors'
 import {
-  availableKnights, availablePrisoners, citiesOf, engagementOf, isPrisoner, nearestCity, ownerOf, prisonerMovementOf, prisonerOrderOf, rulerOf, soldiersLeft,
+  availableKnights, availablePrisoners, citiesOf, engagementOf, isPrisoner, nearestCity, ownerOf, prisonerActionOf, prisonerMovementOf, prisonerOrderOf, rulerOf, soldiersLeft,
   stationedIn, suppliesLeft,
 } from './queries'
 import { releaseEquipment } from './relics/equipment'
@@ -89,6 +89,8 @@ function prisonersProblem(state: GameState, from: CityId, prisoners: readonly Ch
     if (!isPrisoner(state, id) || state.characters[id].cityId !== from) return `${id} は出発拠点の捕虜ではありません`
     if (prisonerMovementOf(state, id)) return `${id} は移送中です`
     if (prisonerOrderOf(state, id)) return `${id} はすでに移送を予約しています`
+    const action = prisonerActionOf(state, id)
+    if (action) return `${id} は${action.kind === 'release' ? '解放' : '登用'}を予約しています`
   }
   return null
 }
@@ -245,10 +247,13 @@ function returnOf(state: GameState, transport: Movement): Movement | null {
 
 /**
  * A prisoner set free (escaping, or let go) at `at`: riding alone (as 単騎移動) to the nearest city of their
- * faction, serving nowhere on the way (an 'escape' movement, `id`); straight into it when `at` is one. 放浪 from `at`
+ * faction, serving nowhere on the way (an 'escape' movement, `id`, `released` when the faction holding them let them
+ * go: 解放); straight into it when `at` is one. 放浪 from `at`
  * when the faction has no city left
  */
-export function escapeOf(state: GameState, characterId: CharacterId, at: CityId, id: string): { character: CharacterState; movement: Movement | null } {
+export function escapeOf(
+  state: GameState, characterId: CharacterId, at: CityId, id: string, released = false,
+): { character: CharacterState; movement: Movement | null } {
   const factionId = state.characters[characterId]?.factionId
   const to = factionId ? nearestCity(state, factionId, at) : null
   const route = factionId && to ? moveRoute(state, factionId, at, to) : null
@@ -257,10 +262,38 @@ export function escapeOf(state: GameState, characterId: CharacterId, at: CityId,
   return {
     character: { cityId: null, factionId },
     movement: {
-      id, kind: 'escape', factionId, from: at, to, knights: [characterId], troops: 0, supplies: 0, solo: true, troopMorale: 0,
-      route, monthsLeft: moveMonths(route.length - 1, true),
+      id, kind: 'escape', ...(released && { released: true }), factionId, from: at, to, knights: [characterId], troops: 0, supplies: 0, solo: true,
+      troopMorale: 0, route, monthsLeft: moveMonths(route.length - 1, true),
     },
   }
+}
+
+/**
+ * A knight leaving the movement they are on (their contract ending, deserting): one left with no knights ends where it
+ * is, its soldiers and supplies lost and its prisoners set free (escapeOf)
+ */
+export function leaveMovements(state: GameState, characterId: CharacterId): GameState {
+  if (!state.movements.some((m) => m.knights.includes(characterId))) return state
+  const characters: Record<string, CharacterState> = { ...state.characters }
+  const movements: Movement[] = []
+  let serial = state.serial
+  for (const m of state.movements) {
+    if (!m.knights.includes(characterId)) {
+      movements.push(m)
+      continue
+    }
+    const knights = m.knights.filter((k) => k !== characterId)
+    if (knights.length > 0) {
+      movements.push({ ...m, knights })
+      continue
+    }
+    for (const prisoner of m.prisoners ?? []) {
+      const escape = escapeOf({ ...state, characters }, prisoner, m.route[0], `escape-${serial++}`)
+      characters[prisoner] = escape.character
+      if (escape.movement) movements.push(escape.movement)
+    }
+  }
+  return { ...state, characters, movements, serial }
 }
 
 /**
@@ -321,7 +354,7 @@ export function movementLegs(state: GameState): MoveLeg[] {
     if (!movement) return []
     const { leg, next } = monthOf(movement)
     return [{
-      id: m.id, ...(m.kind && { kind: m.kind }), factionId: m.factionId, from: m.from, solo: m.solo, knights: m.knights, route: leg, to: next.to,
+      id: m.id, ...(m.kind && { kind: m.kind }), ...(m.released && { released: true }), factionId: m.factionId, from: m.from, solo: m.solo, knights: m.knights, route: leg, to: next.to,
       arrives: next.monthsLeft === 0, ...(m.prisoners && { prisoners: m.prisoners }),
     }]
   })

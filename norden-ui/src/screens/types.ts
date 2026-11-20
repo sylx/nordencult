@@ -491,3 +491,40 @@ export interface UnitTypeView {
   image?: string
   description?: string
 }
+
+/** What the faction holding a prisoner can do with them: let them go (解放), try to win them over (登用), execute them (処断) */
+export type PrisonerActionView = 'release' | 'persuade' | 'execute'
+
+/** A prisoner held in the city the prisoner screen is opened on, on their card */
+export interface PrisonerView {
+  knight: KnightView
+  /** The faction they served (元の勢力); null: none */
+  formerFaction: FactionView | null
+  /** Their faction has fallen (滅亡) */
+  fallen?: boolean
+  /** The head of a faction they are, e.g. レオニス帝国皇帝 */
+  rulerTitle?: string
+  /** Months held: 1 in the month they were captured (捕縛から N ヶ月目) */
+  months: number
+  /** Their personality, short words (e.g. 忠義一筋, 頑固) */
+  personality?: readonly string[]
+  /** What was ordered for them this turn (it can be taken back): a release, or a persuasion by a knight of the city */
+  order?: { kind: 'release' } | { kind: 'persuade'; persuader: string }
+  /** Why each action cannot be done now (shown, the button cannot be pressed); omitted: it can */
+  unavailable?: Partial<Record<PrisonerActionView, string>>
+  /** What executing them brings about, told before it is done, e.g. エルヴィン（兄弟）が出奔します */
+  executionWarnings?: readonly string[]
+}
+
+/** A knight of the city who may persuade a prisoner (説得役): what they are to the prisoner (e.g. 兄弟, ライバル), and why they cannot */
+export interface PersuaderView {
+  knight: KnightView
+  relation?: string
+  unavailableReason?: string
+}
+
+/** A knight who may succeed the head of a faction: what they were to the head before (e.g. 息子) */
+export interface SuccessorCandidateView {
+  knight: KnightView
+  relation?: string
+}

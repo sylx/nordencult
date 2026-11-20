@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Banner, BuildingImage, CITY_COMMAND_GROUPS, CUT_IMAGES, CUTIN_TEMPLATES, CityCommandScreen, ConfirmDialog, CutInLayer, DomesticScreen, EventScreen,
-  InvasionScreen, KnightChip, MapPickScreen, MercenaryScreen, MoveScreen, RelicScreen, ScreenHost, SummonDialog, TechScreen, TransportScreen, useCutIn, useScreenStack, type CityCommandId, type CommandState, type InvasionDraft,
+  InvasionScreen, KnightChip, MapPickScreen, MercenaryScreen, MoveScreen, PrisonerScreen, RelicScreen, ScreenHost, SuccessorPicker, SummonDialog, TechScreen, TransportScreen, useCutIn, useScreenStack, type CityCommandId, type CommandState, type InvasionDraft,
   type MoveDraft, type TransportDraft,
 } from 'norden-ui'
 import { MapView, type CityHighlight, type FocusInset, type RoadHighlight, type StrategyMap } from 'norden-strategy'
@@ -11,7 +11,7 @@ import { GameSettingsWindow } from '../../components/GameSettingsWindow'
 import { FACTION_MAP, factionColor, factionName } from '../../data/faction'
 import { INDIRECT_UNIT_TYPES } from '../../data/unitTypes'
 import {
-  BALANCE, MAX_SOLDIERS, MAX_UNITS, addMoveOrder, addOrder, addTransportOrder, assign, cancelConstruction, cancelMoveOrder, cancelOrder, cancelTransportOrder,
+  BALANCE, MAX_SOLDIERS, MAX_UNITS, addMoveOrder, addOrder, addPrisonerOrder, addTransportOrder, appointSuccessor, assign, cancelPrisonerOrder, executePrisoner, cancelConstruction, cancelMoveOrder, cancelOrder, cancelTransportOrder,
   autoSummonName, characterOf, charactersIn, renameProblem, renameSummon, summonRelic, citiesOf, decideInvasion, decideRenewal, defenseKnights, defenseProblem, demolishBuilding, formDefense, resolveBattle, domesticProblem, endFactionTurn,
   dismantleRelic, dismissMercenary, endFactionTurnProblem, equipRelic, relicsOf, unequipRelic, finishEntry, invadeFromProblem, isPlayerFaction, isPlayerTurn, lordChangeProblem, mercenaryCityProblem, mustChooseResearch, requestPapalRepair, researchOf, setResearch,
   moveFromProblem, moveMonths, moveOrderProblem, moveRoute, moveTargets, movementLegs, openInvasionTargets, orderProblem, ownerOf, pauseConstruction, prisonersIn,
@@ -23,6 +23,7 @@ import type { EquipmentActions } from 'norden-ui'
 import { playDialogue } from '../playDialogue'
 import { useScene } from '../sceneContext'
 import { OrderList } from './OrderList'
+import { executedRuler, persuaderViews, prisonerViews, successorViews } from './prisonerViews'
 import { useStrategyLayout } from './uiLayout'
 import {
   UNIT_TYPE_VIEWS, budgetsView, buildOptions, cityName, cityView, dateLabel, domesticChanges, domesticStats, factionSummary, factionView, knightView, knightsLabel, mapSeason,
@@ -76,6 +77,8 @@ type StrategyScreens = {
   relic: { cityId: string }
   /** The mercenary screen (軍事＞傭兵): those `cityId` can hire, and those the faction hired */
   mercenary: { cityId: string }
+  /** The prisoner screen (軍事＞捕虜): those held in `cityId`, to release, persuade or execute */
+  prisoner: { cityId: string }
 }
 
 /** Commands not made yet */
@@ -210,6 +213,10 @@ export default function StrategyScene() {
   const grownShown = useRef(new Set<string>())
   const growthClear = ready && !announcing && !event && playerTurn
   const growthPlay = (key: string) => ({ play: growthClear && !grownShown.current.has(key), played: () => grownShown.current.add(key) })
+
+  // The faction the player plays lost its head (executed): it chooses the successor before anything else in its turn
+  const succession = playerTurn && game.pendingSuccession.includes(faction)
+  const successionPrevious = succession ? executedRuler(game, faction) : undefined
 
   // Ordering belongs to the player's turn
   useEffect(() => {
@@ -499,6 +506,8 @@ export default function StrategyScene() {
     state.domestic = domestic ? { disabled: true, reason: domestic } : {}
     const mercenary = playerTurn ? mercenaryCityProblem(game, cityId) : '手番ではありません'
     state.mercenary = mercenary ? { disabled: true, reason: mercenary } : {}
+    // A city holding nobody opens it too: the screen says so
+    state.prisoner = playerTurn ? {} : { disabled: true, reason: '手番ではありません' }
     state.tech = playerTurn ? {} : { disabled: true, reason: '手番ではありません' }
     state.relic = state.tech
     if (playerTurn && ownerOf(game, cityId) !== faction) for (const id of OWN_CITY_COMMAND_IDS) state[id] = OTHER_FACTION_CITY
@@ -553,6 +562,7 @@ export default function StrategyScene() {
                 else if (id === 'tech') nav.push('tech', { cityId })
                 else if (id === 'relic') nav.push('relic', { cityId })
                 else if (id === 'mercenary') nav.push('mercenary', { cityId })
+                else if (id === 'prisoner') nav.push('prisoner', { cityId })
               }}
               onOpenResearch={playerTurn ? () => nav.push('tech', { cityId }) : undefined}
               onEndTurn={endTurn} endTurnDisabled={!playerTurn || Boolean(endFactionTurnProblem(game))}
@@ -560,7 +570,8 @@ export default function StrategyScene() {
               onOpenSettings={() => setSettingsOpen(true)} onOpenSave={() => setSaveOpen(true)}>
               <OrderList game={game} onCancel={(id) => update((s) => cancelOrder(s, id))}
                 onCancelMove={(id) => update((s) => cancelMoveOrder(s, id))}
-                onCancelTransport={(id) => update((s) => cancelTransportOrder(s, id))} onSelectCity={switchCity}
+                onCancelTransport={(id) => update((s) => cancelTransportOrder(s, id))}
+                onCancelPrisoner={(id) => update((s) => cancelPrisonerOrder(s, id))} onSelectCity={switchCity}
                 activeId={activeOrder} onActiveChange={setActiveOrder}
                 minimized={layout.ordersMinimized ?? false} onMinimizedChange={(ordersMinimized) => updateLayout({ ordersMinimized })} />
               {notice && <div className="norden-screen-top-center norden-screen-banner"><Banner>{notice}</Banner></div>}
@@ -606,6 +617,17 @@ export default function StrategyScene() {
           <MercenaryScreen cityName={cityName(cityId)} gold={game.gold[faction]} offers={mercenaryOffers(game, cityId)} contracts={mercenaryContracts(game, faction)}
             onHire={(id) => void playDialogue('hireMercenary', { city: cityId, merc: id })}
             onDismiss={(id) => update((s) => dismissMercenary(s, id))}
+            onClose={nav.pop} />
+        ),
+        prisoner: ({ cityId }) => (
+          <PrisonerScreen cityName={cityName(cityId)} prisoners={prisonerViews(game, cityId)} persuaders={(id) => persuaderViews(game, id)}
+            onRelease={(id) => update((s) => addPrisonerOrder(s, { kind: 'release', factionId: viewFaction(s), prisoner: id }))}
+            onPersuade={(id, persuader) => update((s) => addPrisonerOrder(s, { kind: 'persuade', factionId: viewFaction(s), prisoner: id, persuader }))}
+            onCancelOrder={(id) => update((s) => {
+              const ordered = s.prisonerOrders.find((o) => o.prisoner === id)
+              return ordered ? cancelPrisonerOrder(s, ordered.id) : s
+            })}
+            onExecute={(id) => update((s) => executePrisoner(s, id))}
             onClose={nav.pop} />
         ),
         domestic: ({ cityId }) => (
@@ -725,6 +747,11 @@ export default function StrategyScene() {
             <p className="norden-event-chips">{told.knights.map((id) => <KnightChip key={id} knight={knightView(game, id)} />)}</p>
           )}
         </EventScreen>
+      )}
+      {succession && ready && !announcing && !event && (
+        <SuccessorPicker factionName={factionName(faction)} rulerLabel={FACTION_MAP[faction]?.patriarchLabel}
+          previous={successionPrevious && characterOf(game, successionPrevious)?.name} candidates={successorViews(game, faction, successionPrevious)}
+          onConfirm={(id) => update((s) => (s.pendingSuccession.includes(viewFaction(s)) ? appointSuccessor(s, viewFaction(s), id) : s))} />
       )}
       {settingsOpen && (
         <GameSettingsWindow player={factionView(faction)} onResetLayout={resetLayout} onClose={() => setSettingsOpen(false)} />

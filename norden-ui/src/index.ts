@@ -78,7 +78,7 @@ export type { EquipmentSlotsProps } from './components/parts/EquipmentSlots'
 export { default as PickerDialog } from './components/picker/PickerDialog'
 export type { PickerDialogProps } from './components/picker/PickerDialog'
 export { default as KnightPicker } from './components/picker/KnightPicker'
-export type { KnightPickItem, KnightPickerProps } from './components/picker/KnightPicker'
+export type { KnightPickItem, KnightPickerProps, KnightPickerSort, KnightPickerSortKey } from './components/picker/KnightPicker'
 export { default as RelicPicker } from './components/picker/RelicPicker'
 export type { RelicPickItem, RelicPickerProps } from './components/picker/RelicPicker'
 
@@ -96,7 +96,7 @@ export type { ScreenHostProps, ScreenRenderers } from './navigation/ScreenHost'
 
 // Screens
 export type {
-  AssignmentRoleView, BuildOptionView, EquipCandidateView, EquipmentActions, EquipOptionView, EquippedRelicView, KnightEquipmentView, BuildingView, CityAssignmentsView, CityBuildingsView, CityHistoryView, CityLogLineView, CityStatView, CityView, ConstructionKindView, ConstructionView, DomesticBudgetsView, CityChangesView, DomesticFundedRole, DomesticOfficerRole, DomesticOfficersView, FactionResearchSummaryView, FactionSummaryView, FactionView, KnightAbilitiesView, KnightView, MercenaryContractView, MercenaryOfferView, MercenaryProfileView, MercenaryRank, PopulationGrowthView, RelicOptionView, RelicProductionView, RelicRarityView, RelicStatusView, RelicView, SpriteImage, SummonView, StatBoostView, StatChangeView, TechStatusView, TechView, TurnView, UnitTypeView,
+  AssignmentRoleView, BuildOptionView, EquipCandidateView, EquipmentActions, EquipOptionView, EquippedRelicView, KnightEquipmentView, BuildingView, CityAssignmentsView, CityBuildingsView, CityHistoryView, CityLogLineView, CityStatView, CityView, ConstructionKindView, ConstructionView, DomesticBudgetsView, CityChangesView, DomesticFundedRole, DomesticOfficerRole, DomesticOfficersView, FactionResearchSummaryView, FactionSummaryView, FactionView, KnightAbilitiesView, KnightView, MercenaryContractView, MercenaryOfferView, MercenaryProfileView, MercenaryRank, PersuaderView, PopulationGrowthView, PrisonerActionView, PrisonerView, RelicOptionView, RelicProductionView, RelicRarityView, RelicStatusView, RelicView, SpriteImage, SummonView, StatBoostView, StatChangeView, SuccessorCandidateView, TechStatusView, TechView, TurnView, UnitTypeView,
 } from './screens/types'
 export { default as CityCommandScreen, turnText } from './screens/cityCommand/CityCommandScreen'
 export type { CityCommandLayout, CityCommandScreenProps, CommandState } from './screens/cityCommand/CityCommandScreen'
@@ -126,6 +126,10 @@ export { default as MercenaryScreen } from './screens/mercenary/MercenaryScreen'
 export { default as MercenaryProfile } from './screens/mercenary/MercenaryProfile'
 export type { MercenaryProfileProps } from './screens/mercenary/MercenaryProfile'
 export type { MercenaryScreenProps } from './screens/mercenary/MercenaryScreen'
+export { default as PrisonerScreen } from './screens/prisoner/PrisonerScreen'
+export type { PrisonerScreenProps } from './screens/prisoner/PrisonerScreen'
+export { default as SuccessorPicker } from './screens/prisoner/SuccessorPicker'
+export type { SuccessorPickerProps } from './screens/prisoner/SuccessorPicker'
 export { layoutTechs } from './screens/tech/techLayout'
 export type { TechLayout, TechPlace } from './screens/tech/techLayout'
 export { default as EventScreen } from './screens/event/EventScreen'

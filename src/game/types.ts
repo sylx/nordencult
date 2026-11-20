@@ -112,9 +112,12 @@ export interface CharacterState {
  * What a faction does with a prisoner it holds, ordered in its strategy phase and carried out as the progress phase
  * starts: let them go back to their faction (release), or have a knight of the city try to win them over (persuade)
  */
-export type PrisonerOrder =
-  | { id: string; kind: 'release'; factionId: FactionId; prisoner: CharacterId }
-  | { id: string; kind: 'persuade'; factionId: FactionId; prisoner: CharacterId; persuader: CharacterId }
+export type PrisonerOrder = { id: string } & PrisonerOrderDraft
+
+/** A PrisonerOrder before it is ordered (addPrisonerOrder gives it its id) */
+export type PrisonerOrderDraft =
+  | { kind: 'release'; factionId: FactionId; prisoner: CharacterId }
+  | { kind: 'persuade'; factionId: FactionId; prisoner: CharacterId; persuader: CharacterId }
 
 /**
  * A summoned unit: a monster summoned with a relic (Relic.summon), named by the player. It has no data of its own:
@@ -349,7 +352,20 @@ export interface Chronicle {
   cities: Readonly<Record<CityId, CityChronicle>>
   /** One for each battle resolved, in the order they were */
   battles: readonly BattleRecord[]
+  /** What the factions did with their prisoners (released, won over, executed), oldest first; a persuasion failing is not kept */
+  prisoners: readonly PrisonerRecord[]
 }
+
+/**
+ * A prisoner let go (released), won over by a knight of the city (recruited, by `persuader`) or executed, by the faction
+ * holding them in `cityId`. `from`: the faction they had served (null: it had fallen); `months`: how long they had
+ * been held (prisonerMonths)
+ */
+export type PrisonerRecord = { turn: number; prisoner: CharacterId; by: FactionId; cityId: CityId; from: FactionId | null; months: number } & (
+  | { kind: 'released' }
+  | { kind: 'recruited'; persuader: CharacterId }
+  | { kind: 'executed' }
+)
 
 /**
  * A city's numbers at the start of each turn, for following its growth: the i-th of each list is turn i + 1's
@@ -530,6 +546,8 @@ export type MovementKind = 'move' | 'transport' | 'return' | 'escape'
 export interface Movement extends MoveOrder {
   /** Omitted: 'move' */
   kind?: MovementKind
+  /** An 'escape' of a prisoner the faction holding them let go (解放): riding home as one escaping does */
+  released?: true
   /** Morale of its soldiers: their city's when they set out */
   troopMorale: number
   /** The cities along the roads from where it is now to `to` (the first is where it is) */
@@ -543,6 +561,8 @@ export interface MoveLeg {
   id: string
   /** Omitted: 'move' */
   kind?: MovementKind
+  /** An 'escape' of a prisoner let go (Movement.released) */
+  released?: true
   factionId: FactionId
   /** The city it set out from */
   from: CityId
@@ -810,4 +830,34 @@ export interface MercenaryUnpaid {
   characterId: CharacterId
 }
 
-export type GameEvent = FactionDestroyed | TechCompleted | RelicCompleted | MercenaryRenewal | MercenaryUnpaid
+/** The head (君主) of a faction was executed and another knight of it succeeded them (the faction chose, not the player) */
+export interface RulerSucceeded {
+  id: string
+  kind: 'rulerSucceeded'
+  turn: number
+  factionId: FactionId
+  /** The new head */
+  characterId: CharacterId
+  /** The head executed */
+  previous: CharacterId
+}
+
+/**
+ * A faction whose head (君主) was executed had nobody to succeed them, and is no more: its cities are neutral
+ * (their soldiers and buildings stay), its prisoners set free, its mercenaries' contracts ended, its knights held
+ * prisoner are of no faction
+ */
+export interface FactionCollapsed {
+  id: string
+  kind: 'factionCollapsed'
+  turn: number
+  factionId: FactionId
+  /** The head executed; null: not known (the successor the player was to choose was lost since) */
+  ruler: CharacterId | null
+  /** The faction that executed them (it has the relics); null: not known (as `ruler`) */
+  by: FactionId | null
+  /** The cities it held, neutral now */
+  cities: readonly CityId[]
+}
+
+export type GameEvent = FactionDestroyed | FactionCollapsed | RulerSucceeded | TechCompleted | RelicCompleted | MercenaryRenewal | MercenaryUnpaid

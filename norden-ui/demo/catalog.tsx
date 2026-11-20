@@ -15,6 +15,7 @@ import MoveEntry from './entries/MoveEntry'
 import TransportEntry from './entries/TransportEntry'
 import DomesticEntry from './entries/DomesticEntry'
 import MercenaryEntry from './entries/MercenaryEntry'
+import PrisonerEntry from './entries/PrisonerEntry'
 import RelicEntry from './entries/RelicEntry'
 import TechEntry from './entries/TechEntry'
 import StrategyFlowEntry from './entries/StrategyFlowEntry'
@@ -57,6 +58,8 @@ export const CATALOG: CatalogGroup[] = [
         description: '研究＞技術のツリー。研究済み・研究中・研究できる・名前だけ・???で描き分け、選ぶと右に詳細と「研究する」。研究ポイントが宙に浮くと閉じられず、研究先を選ばされる' },
       { id: 'mercenary', label: '傭兵', name: 'MercenaryScreen', Component: MercenaryEntry,
         description: '軍事＞傭兵。契約できる傭兵を選んで契約し、契約中の傭兵を打ち切る。契約できない傭兵は理由を出し、兵が減った傭兵の打ち切りは確認に評判と回復のことを出す' },
+      { id: 'prisoner', label: '捕虜', name: 'PrisonerScreen / SuccessorPicker', Component: PrisonerEntry,
+        description: '軍事＞捕虜。都市の捕虜を 1 人ずつ大きな札で出し、解放・登用（説得役を選ぶ）を予約し取り消す。処断は確かめてから。君主が処断された勢力の後継者の選択（取り消せない）' },
       { id: 'relic', label: '遺物', name: 'RelicScreen', Component: RelicEntry,
         description: '研究＞遺物のアイテムボックス。壊れた・修復中・法王府に依頼中・修復済みで描き分け、選ぶと右に詳細と解体・修復・法王府への依頼。技術を満たした遺物は生産できる。法王府への献上は押せない' },
       { id: 'invasion', label: '侵攻', name: 'InvasionScreen', Component: InvasionEntry,
@@ -94,7 +97,7 @@ export const CATALOG: CatalogGroup[] = [
       { id: 'faction-bar', label: '勢力の情報', name: 'FactionBar', Component: FactionBarEntry,
         description: 'エンブレムが浮かぶ球と金属彫刻の専用バー。球をドラッグして移動。金と増減・総生産・総兵力・都市の切り替え' },
       { id: 'action-orders', label: '行動予約', name: 'ActionOrders', Component: ActionOrdersEntry,
-        description: '侵攻・移動・輸送の予約の一覧。侵攻は侵攻元→侵攻先と軍団長以下の人数、移動と輸送は出発した拠点→行き先と担当の騎士。取消は今月の予約だけで、出発済みの移動・輸送は残りの月数を出す' },
+        description: '侵攻・移動・輸送・捕虜の解放・登用の予約の一覧。侵攻は侵攻元→侵攻先と軍団長以下の人数、移動と輸送は出発した拠点→行き先と担当の騎士、解放・登用は都市と捕虜（と説得役）。取消は今月の予約だけで、出発済みの移動・輸送は残りの月数を出す' },
       { id: 'parts', label: 'UIパーツ', name: 'Button / ChoiceGroup / QuantityInput / VolumeSlider …', Component: PartsEntry,
         description: '画面を組み立てる小さな部品。ボタン、単一選択、数量、騎士カード、勢力、案内の帯' },
     ],

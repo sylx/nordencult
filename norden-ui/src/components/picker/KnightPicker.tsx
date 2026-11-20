@@ -14,8 +14,9 @@ export interface KnightPickItem {
 
 type Ability = (typeof ABILITIES)[number]
 /** The column the list is sorted by: the order given, the names, or an ability (the highest first, then the lowest) */
-type SortKey = 'given' | 'name' | Ability
-type Sort = { key: SortKey; descending: boolean }
+export type KnightPickerSortKey = 'given' | 'name' | Ability
+type SortKey = KnightPickerSortKey
+export type KnightPickerSort = { key: SortKey; descending: boolean }
 
 export interface KnightPickerProps {
   items: readonly KnightPickItem[]
@@ -28,6 +29,8 @@ export interface KnightPickerProps {
   label?: string
   /** Shown when there is nobody to choose */
   emptyText?: string
+  /** The order it opens in (e.g. 魅力 from the highest); the order given when omitted */
+  initialSort?: KnightPickerSort
 }
 
 const compareBy = (key: SortKey) => (a: KnightPickItem, b: KnightPickItem) =>
@@ -38,8 +41,10 @@ const compareBy = (key: SortKey) => (a: KnightPickItem, b: KnightPickItem) =>
  * sorted by a column's header (again: the other way). Those who cannot be chosen are greyed out with why. It knows nothing of the
  * game's rules: the host gives each row's note and reason
  */
-export default function KnightPicker({ items, selected, onChange, multiple = false, label = '騎士', emptyText = '選べる騎士はいません。' }: KnightPickerProps) {
-  const [sort, setSort] = useState<Sort>({ key: 'given', descending: false })
+export default function KnightPicker({
+  items, selected, onChange, multiple = false, label = '騎士', emptyText = '選べる騎士はいません。', initialSort = { key: 'given', descending: false },
+}: KnightPickerProps) {
+  const [sort, setSort] = useState<KnightPickerSort>(initialSort)
   if (items.length === 0) return <p className="norden-picker-empty">{emptyText}</p>
   const sorted = sort.key === 'given' ? items : [...items].sort((a, b) => (sort.descending ? -1 : 1) * compareBy(sort.key)(a, b))
   const sortBy = (key: SortKey) => setSort(now => (now.key === key

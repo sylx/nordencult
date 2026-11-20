@@ -470,6 +470,12 @@
       "cautious",
       "ambitious",
       "enigmatic"
+    ],
+    "relations": [
+      {
+        "relation": "rival",
+        "characterId": "078"
+      }
     ]
   },
   {
@@ -2761,6 +2767,10 @@
       {
         "relation": "sister",
         "characterId": "075"
+      },
+      {
+        "relation": "rival",
+        "characterId": "014"
       }
     ]
   },
@@ -3899,7 +3909,13 @@
       "fee": 10000,
       "maxSoldiers": 1000,
       "pride": 5
-    }
+    },
+    "relations": [
+      {
+        "relation": "rival",
+        "characterId": "135"
+      }
+    ]
   },
   {
     "id": "111",
@@ -4858,6 +4874,12 @@
       "aggressive",
       "stubborn",
       "arrogant"
+    ],
+    "relations": [
+      {
+        "relation": "rival",
+        "characterId": "110"
+      }
     ]
   },
   {

@@ -6,7 +6,7 @@ import { TECH_MAP } from '../../data/techs'
 import { hasOwnSoldiers, isMercenary, mixMorale } from '../army'
 import { isSummon } from '../summons/character'
 import { GameRuleError } from '../errors'
-import { engagementOf, isRuler, ownerOf } from '../queries'
+import { engagementOf, isRuler, ownerOf, PERSUADING } from '../queries'
 import { addRelic, facilityRelics, freeFacilityRelic, withRelicItem } from '../relics/box'
 import type { AssignmentRole, CharacterId, CityAssignments, CityId, CityState, FundedRole, GameState, OfficerRole, RelicItem } from '../types'
 import { AFFAIRS_BUDGET_LIMIT, OFFICERS_PER_ROLE, RECRUIT_GOLD } from './balance'
@@ -103,9 +103,10 @@ export function assignmentProblem(state: GameState, cityId: CityId, characterId:
   if (character?.cityId !== cityId || character.factionId !== ownerOf(state, cityId) || character.prisoner) return `${characterId} はこの都市の騎士ではありません`
   if (isMercenary(characterId)) return '傭兵は内政を担当できません'
   if (isSummon(characterId)) return '召喚ユニットは内政を担当できません'
-  // A knight on a transport cannot be made an officer, as an officer cannot take one (transportKnightProblem)
+  // A knight on a transport cannot be made an officer, as an officer cannot take one (transportKnightProblem); one
+  // to persuade a prisoner stays in the city, and may
   const engaged = engagementOf(state, characterId)
-  if (engaged) return `${engaged}です`
+  if (engaged && engaged !== PERSUADING) return `${engaged}です`
   if (assignmentOf(state, characterId) === role) return `すでに${assignmentLabel(role)}です`
   if (role === 'governor') return lordChangeProblem(state, cityId)
   const assignments = state.cities[cityId].assignments
