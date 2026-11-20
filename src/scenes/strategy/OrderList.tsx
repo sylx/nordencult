@@ -44,12 +44,12 @@ function invasionItem(game: GameState, order: InvasionOrder): Item {
   }
 }
 
-/** A release or a persuasion of a prisoner: the city they are held in, the prisoner (and the persuader), and the months held */
-function prisonerItem(game: GameState, order: PrisonerOrder): Item {
+/** A persuasion of a prisoner: the city they are held in, the prisoner and the persuader, and the months held */
+function persuasionItem(game: GameState, order: PrisonerOrder & { kind: 'persuade' }): Item {
   const cityId = game.characters[order.prisoner]?.cityId ?? ''
-  const knights = order.kind === 'persuade' ? [order.prisoner, order.persuader] : [order.prisoner]
+  const knights = [order.prisoner, order.persuader]
   return {
-    id: order.id, kind: order.kind, city: cityId, from: cityName(cityId), knights: knights.map((id) => knightName(game, id)),
+    id: order.id, kind: 'persuade', city: cityId, from: cityName(cityId), knights: knights.map((id) => knightName(game, id)),
     members: members(game, knights, (id) => (id === order.prisoner ? '捕虜' : '説得役')),
     details: [{ label: '捕縛', value: `${prisonerMonths(game, order.prisoner)}ヶ月目` }],
   }
@@ -110,7 +110,7 @@ function legStatus(kind: MovementKind = 'move', solo: boolean, arrives: boolean,
 }
 
 /**
- * 行動予約: the invasions, moves, transports and releases and persuasions of prisoners of the faction shown (viewFaction) ordered this turn (cancellable on their turn), and their
+ * 行動予約: the invasions, moves, transports and persuasions of prisoners of the faction shown (viewFaction) ordered this turn (cancellable on their turn), and their
  * moves and transports under way (from the city they set out from, with the months left; a transport's knight
  * riding back from where they unloaded), in the order they were made: the first on top. In the progress phase every order still to resolve and every faction's
  * moves and transports of the month until they are made. The order picked opens its details (the knights' faces,
@@ -152,7 +152,8 @@ export function OrderList({ game, onCancel, onCancelMove, onCancelTransport, onC
           id: o.id, kind: 'transport', city: o.from, from: cityName(o.from), to: cityName(o.to), knights: [knightName(game, o.knight)], cancellable: playerTurn,
           members: members(game, [o.knight]), details: orderDetails(game, o),
         })),
-        ...game.prisonerOrders.filter((o) => o.factionId === faction).map((o) => ({ ...prisonerItem(game, o), cancellable: playerTurn })),
+        // A release is not listed (the prisoner screen shows it)
+        ...game.prisonerOrders.flatMap((o) => (o.kind === 'persuade' && o.factionId === faction ? [{ ...persuasionItem(game, o), cancellable: playerTurn }] : [])),
         // Set out in an earlier month: no taking back
         ...game.movements.filter((m) => m.factionId === faction).map((m): Item => ({
           id: m.id, kind: kindOf(m.kind), city: m.from, from: cityName(m.from), to: cityName(m.to), knights: m.knights.map((id) => knightName(game, id)),

@@ -8,8 +8,8 @@ import MinimizableWindow from '../window/MinimizableWindow'
 import type { FactionView } from '../../screens/types'
 import './ActionOrders.css'
 
-/** invasion, move, transport: from a city to another. release, persuade: a prisoner held in a city (解放・登用) */
-export type ActionOrderKind = 'invasion' | 'move' | 'transport' | 'release' | 'persuade'
+/** invasion, move, transport: from a city to another. persuade: a prisoner held in a city to be persuaded (登用) */
+export type ActionOrderKind = 'invasion' | 'move' | 'transport' | 'persuade'
 
 /** A line of an order's details, e.g. 兵 300 */
 export interface ActionOrderDetail {
@@ -22,20 +22,20 @@ export type ActionOrderMember = Pick<KnightCardData, 'name' | 'portrait' | 'port
 
 /**
  * An order on the list: an invasion (侵攻), a move (移動) or a transport (輸送), this turn's or one still under way; or
- * a release (解放) or a persuasion (登用) of a prisoner, this turn's
+ * a persuasion (登用) of a prisoner, this turn's
  */
 export interface ActionOrderView {
   id: string
   kind: ActionOrderKind
   /**
    * Names of the cities. A move or transport under way: the city it set out from, not where it is now.
-   * release, persuade: the city the prisoner is held in (`to` is not shown)
+   * persuade: the city the prisoner is held in (`to` is not shown)
    */
   from: string
   to?: string
   /**
    * Knights' names. invasion: the commander first (shown as 軍団長 〜 以下N名); move, transport: every knight in charge;
-   * release: the prisoner; persuade: the prisoner, then the knight persuading them
+   * persuade: the prisoner, then the knight persuading them
    */
   knights: readonly string[]
   /** Shown as an emblem before the route; for lists of several factions' orders */
@@ -71,13 +71,12 @@ export interface ActionOrdersProps {
   style?: CSSProperties
 }
 
-const KIND_LABELS: Readonly<Record<ActionOrderKind, string>> = { invasion: '侵攻', move: '移動', transport: '輸送', release: '解放', persuade: '登用' }
+const KIND_LABELS: Readonly<Record<ActionOrderKind, string>> = { invasion: '侵攻', move: '移動', transport: '輸送', persuade: '登用' }
 
-const isPrisonerOrder = (kind: ActionOrderKind) => kind === 'release' || kind === 'persuade'
+const isPrisonerOrder = (kind: ActionOrderKind) => kind === 'persuade'
 
-/** 軍団長 〜 以下N名 for an invasion, 担当 〜・〜 for a move or a transport, 捕虜 〜（説得役 〜） for a release or a persuasion */
+/** 軍団長 〜 以下N名 for an invasion, 担当 〜・〜 for a move or a transport, 捕虜 〜（説得役 〜） for a persuasion */
 function knightsText({ kind, knights }: ActionOrderView) {
-  if (kind === 'release') return { label: '捕虜', text: knights[0] ?? '' }
   if (kind === 'persuade') return { label: '捕虜', text: `${knights[0] ?? ''}（説得役 ${knights[1] ?? ''}）` }
   if (kind !== 'invasion') return { label: '担当', text: knights.join('・') }
   const [commander = ''] = knights
@@ -85,7 +84,7 @@ function knightsText({ kind, knights }: ActionOrderView) {
 }
 
 /**
- * 行動予約: the invasions, moves and transports ordered (and the releases and persuasions of prisoners), one row each: the route, the knights, and 取消 for those that
+ * 行動予約: the invasions, moves and transports ordered (and the persuasions of prisoners), one row each: the route, the knights, and 取消 for those that
  * can still be taken back (a move or transport under way shows its months left instead). Also lists the orders of a progress
  * phase, every faction's, with their emblems and the one being resolved highlighted. The active order (picked with
  * its route) opens its details under it. The panel folds down to its title (MinimizableWindow).

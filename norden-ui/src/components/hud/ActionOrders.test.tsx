@@ -22,16 +22,14 @@ describe('ActionOrders', () => {
     expect(items[3]).toHaveTextContent('輸送フルーエン→ドルン担当ルチア')
   })
 
-  it('lists the releases and persuasions of prisoners by the city they are held in, and takes them back', async () => {
+  it('lists the persuasions of prisoners by the city they are held in, and takes them back', async () => {
     const onCancel = vi.fn()
     render(<ActionOrders onCancel={onCancel} orders={[
-      { id: 'p1', kind: 'release', from: 'フルーエン', knights: ['グレゴール'], cancellable: true },
       { id: 'p2', kind: 'persuade', from: 'フルーエン', knights: ['ハインツ', 'マルクス'], cancellable: true },
     ]} />)
-    const items = screen.getAllByRole('listitem')
-    expect(items[0]).toHaveTextContent('解放フルーエン捕虜グレゴール')
-    expect(items[0]).not.toHaveTextContent('→')
-    expect(items[1]).toHaveTextContent('登用フルーエン捕虜ハインツ（説得役 マルクス）')
+    const item = screen.getByRole('listitem')
+    expect(item).toHaveTextContent('登用フルーエン捕虜ハインツ（説得役 マルクス）')
+    expect(item).not.toHaveTextContent('→')
     await userEvent.click(screen.getByRole('button', { name: 'ハインツの登用を取り消す' }))
     expect(onCancel).toHaveBeenCalledWith('p2')
   })

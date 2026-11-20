@@ -41,11 +41,7 @@ const LONG: ActionOrderView = {
   id: 'o4', kind: 'invasion', from: city('P020'), to: city('P006'),
   knights: ['グレゴール・アイゼン', 'ハインツ・ヴォルフ', 'ルチア・ベルネ', 'エルネスト・ヴァイス', 'リディア・ハーン', 'セラフィナ・ルクス'],
 }
-/** A prisoner held in フルーエン to be released, and one to be persuaded by a knight of the city */
-const RELEASE: ActionOrderView = {
-  id: 'o7', kind: 'release', from: city('P012'), knights: ['グレゴール・アイゼン'],
-  members: [{ ...members('グレゴール・アイゼン')[0]!, note: '捕虜' }], details: [{ label: '捕縛', value: '4ヶ月目' }],
-}
+/** A prisoner held in フルーエン to be persuaded by a knight of the city */
 const PERSUADE: ActionOrderView = {
   id: 'o8', kind: 'persuade', from: city('P012'), knights: ['ハインツ・ヴォルフ', 'マルクス・カルタ'],
   members: [{ ...members('ハインツ・ヴォルフ')[0]!, note: '捕虜' }, { ...members('マルクス・カルタ')[0]!, note: '説得役' }],
@@ -77,7 +73,7 @@ export default function ActionOrdersEntry() {
     ...(shown.underWay ? [UNDER_WAY] : []),
     ...(shown.transport ? [TRANSPORT] : []),
     ...(shown.returning ? [RETURNING] : []),
-    ...(shown.prisoners ? [RELEASE, PERSUADE] : []),
+    ...(shown.prisoners ? [PERSUADE] : []),
   ].filter(order => !cancelled.includes(order.id))
     .map(order => ({ ...order, cancellable: playerTurn && !order.status }))
   const orders = phase === 'strategy' ? strategy : PROGRESS
@@ -98,7 +94,7 @@ export default function ActionOrdersEntry() {
     </>}
     controls={<>
       <h2>行動予約</h2>
-      <p>侵攻は侵攻元 → 侵攻先と軍団長以下の人数、移動と輸送は出発した拠点 → 行き先と担当の騎士、捕虜の解放・登用は捕らえている都市と捕虜（登用は説得役も）を出します。取消はプレイヤーの手番の今月の予約だけで、月をまたいで移動・輸送中のものは残りの月数を出します。経路を押すとその予約を選び、騎士の顔と名前、兵・物資・到着までの月数などの詳細を開きます。タイトルの右のボタンでタイトルだけに最小化できます（MinimizableWindow）。</p>
+      <p>侵攻は侵攻元 → 侵攻先と軍団長以下の人数、移動と輸送は出発した拠点 → 行き先と担当の騎士、捕虜の登用は捕らえている都市と捕虜・説得役を出します（解放の予約は出さない）。取消はプレイヤーの手番の今月の予約だけで、月をまたいで移動・輸送中のものは残りの月数を出します。経路を押すとその予約を選び、騎士の顔と名前、兵・物資・到着までの月数などの詳細を開きます。タイトルの右のボタンでタイトルだけに最小化できます（MinimizableWindow）。</p>
       <label htmlFor="orders-phase">フェーズ</label>
       <select id="orders-phase" value={phase} onChange={event => setPhase(event.target.value as typeof phase)}>
         <option value="strategy">戦略フェーズ（プレイヤーの予約）</option>
@@ -111,7 +107,7 @@ export default function ActionOrdersEntry() {
         <label className="checkbox"><input type="checkbox" checked={shown.underWay} onChange={() => toggle('underWay')} />移動中（月をまたいだ移動）</label>
         <label className="checkbox"><input type="checkbox" checked={shown.transport} onChange={() => toggle('transport')} />今月の輸送予約</label>
         <label className="checkbox"><input type="checkbox" checked={shown.returning} onChange={() => toggle('returning')} />輸送の帰還中</label>
-        <label className="checkbox"><input type="checkbox" checked={shown.prisoners} onChange={() => toggle('prisoners')} />捕虜の解放・登用の予約</label>
+        <label className="checkbox"><input type="checkbox" checked={shown.prisoners} onChange={() => toggle('prisoners')} />捕虜の登用（説得）の予約</label>
         <label className="checkbox"><input type="checkbox" checked={playerTurn} onChange={event => setPlayerTurn(event.target.checked)} />プレイヤーの手番（取消できる）</label>
         <button className="reset-button" onClick={() => setCancelled([])}>取り消した予約を戻す</button>
       </>}
