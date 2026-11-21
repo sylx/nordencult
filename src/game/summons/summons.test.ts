@@ -3,13 +3,13 @@ import { CHARACTER_MAP } from '../../data/character'
 import { RELIC_MAP } from '../../data/relics'
 import { SUMMON_NAMES } from '../../data/summons'
 import {
-  addMoveOrder, addOrder, addTransportOrder, assignmentProblem, autoSummonName, BALANCE, canCommand, characterOf, citySoldiers, debugAddRelic, debugCompleteTech, debugImprison,
+  addMoveOrder, addOrder, addTransportOrder, armySupplies, assignmentProblem, autoSummonName, BALANCE, canCommand, characterOf, citySoldiers, debugAddRelic, debugCompleteTech, debugImprison,
   debugSummon, defaultUnitType, defenderArmy, defenseKnights, endFactionTurn, equipProblem, formDefense, isSummon, leadingKnight, moveOrderProblem,
   orderProblem, ownSoldiers, recoverSummons, relicsOf, renameProblem, renameSummon, requestPapalRepair, resolveBattle, runEconomy, runMovements,
   soldiersLeft, startNextBattle, successorLord, summonProblem, summonRelic, summonStrength, transportKnightProblem, unitTypesOf, withSummonHp,
   type ArmyUnit, type GameState,
 } from '..'
-import { NO_SUMMONS, playing } from '../testing'
+import { NO_SUMMONS, playing, stocked } from '../testing'
 
 const FLUEN = 'P012' // カルタ書院
 const SILVA = 'P026' // カルタ書院
@@ -27,7 +27,7 @@ function withDragonRelic(state = playing('carta'), relicId = 'dragon'): { state:
 }
 
 /** カルタ書院 with a ドラゴン summoned in フルーエン, and its id */
-function summoned(state = playing('carta'), relicId = 'dragon', random = always(0.5)): { state: GameState; id: string } {
+function summoned(state = stocked(playing('carta')), relicId = 'dragon', random = always(0.5)): { state: GameState; id: string } {
   const { state: withRelic, itemId } = withDragonRelic(state, relicId)
   return summonRelic(withRelic, FLUEN, itemId, random)
 }
@@ -176,6 +176,10 @@ describe('a summoned unit in an army', () => {
     expect(units[1]).toEqual({ knightId: id, unitType: 'dragon', soldiers: 600 })
     expect(orderProblem(state, { ...draft, units })).toBeNull()
     expect(citySoldiers(units)).toBe(200)
+    // The ドラゴン takes 500 supplies whatever its HP, 歩兵 200 × 0.5 the rest
+    expect(armySupplies(units)).toBe(600)
+    expect(armySupplies([units[0], { ...units[1], soldiers: 1 }])).toBe(600)
+    expect(orderProblem(stocked(state, 599), { ...draft, units })).toBe('物資が足りません')
     expect(soldiersLeft(addOrder(state, { ...draft, units }), FLUEN)).toBe(state.cities[FLUEN].troops - 200)
     expect(orderProblem(state, { ...draft, units: [units[0], { ...units[1], soldiers: 300 }] })).toBe('召喚ユニットの部隊は変えられません')
     expect(orderProblem(state, { ...draft, units: [units[0], { ...units[1], unitType: 'cavalry' }] })).toBe(`${id} は騎兵を率いられません`)
@@ -229,6 +233,8 @@ describe('after a battle', () => {
     expect(state.summons[id].hp).toBe(321)
     expect(state.characters[id]).toEqual({ cityId: AMBARIA, factionId: 'carta' })
     expect(state.cities[AMBARIA].troops).toBe(troops + 50)
+    // The ドラゴン took 500 supplies whatever its HP, half given back; 歩兵 50 × 0.5 × 0.5
+    expect(state.cities[AMBARIA].storedSupplies).toBe(marching.cities[AMBARIA].storedSupplies + 250 + 12)
     expect(state.cities[AMBARIA].assignments.governor).toBe('015')
   })
 
@@ -241,6 +247,8 @@ describe('after a battle', () => {
     expect(state.summons[id].hp).toBe(222)
     expect(state.characters[id].cityId).toBe(FLUEN)
     expect(state.cities[FLUEN].troops).toBe(troops + 10)
+    // Half the ドラゴン's 500, and 歩兵 10 × 0.5 × 0.5
+    expect(state.cities[FLUEN].storedSupplies).toBe(marching.cities[FLUEN].storedSupplies + 252)
   })
 
   it('is never captured retreating', () => {
@@ -262,12 +270,14 @@ describe('after a battle', () => {
     expect(relicsOf(state, 'carta')).toEqual(box)
     expect(state.lastBattle!.lostSummons).toEqual([id])
     expect(state.lastBattle!.summons[id]).toEqual(marching.summons[id])
+    // Lost, it gives none of its supplies back: only 歩兵 10 × 0.5 × 0.5
+    expect(state.cities[FLUEN].storedSupplies).toBe(marching.cities[FLUEN].storedSupplies + 2)
     expect(state.lastBattle!.moves.map((m) => m.characterId)).not.toContain(id)
   })
 
   /** A ドラゴン of レオニス帝国 in アンバリア, which カルタ書院 attacks */
   function leonisSummon(): { state: GameState; id: string } {
-    const { state, id } = debugSummon(playing('carta'), AMBARIA, 'dragon', always(0))
+    const { state, id } = debugSummon(stocked(playing('carta')), AMBARIA, 'dragon', always(0))
     return { state, id }
   }
 

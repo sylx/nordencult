@@ -334,7 +334,9 @@ describe('a city captured with work under way', () => {
     const { before, after } = captured({ work, requiredSupplies: 400, investedSupplies: 200 })
     expect(after.cities[AMBARIA].construction).toBeNull()
     expect(after.lastBattle!.lostRelicWork).toEqual(work)
-    expect(after.cities[AMBARIA].storedSupplies).toBe(before.cities[AMBARIA].storedSupplies)
+    // Only the supplies the army carried come back (refundedSupplies), none of the work's
+    const refunded = after.lastBattle!.supplies.find((r) => r.cityId === AMBARIA)?.supplies ?? 0
+    expect(after.cities[AMBARIA].storedSupplies).toBe(before.cities[AMBARIA].storedSupplies + refunded)
     expect(itemsOf(after, 'leonis')).toEqual(itemsOf(before, 'leonis'))
     expect(itemsOf(after)).toEqual(itemsOf(before))
     expect(after.gold.leonis).toBe(before.gold.leonis)

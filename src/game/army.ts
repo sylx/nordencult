@@ -1,9 +1,9 @@
 import { CHARACTER_MAP } from '../data/character'
 import { DEFAULT_UNIT_TYPES, UNIT_TYPES_BY_CHARACTER_TYPE, type UnitTypeId } from '../data/unitTypes'
-import { MERCENARY_MORALE, SUMMON_MORALE } from './economy/balance'
+import { MERCENARY_MORALE, SORTIE_REFUND_RATE, SORTIE_SUMMON_SUPPLIES, SORTIE_SUPPLIES, SUMMON_MORALE } from './economy/balance'
 import { equipmentEffects } from './relics/box'
 import { characterOf, isSummon } from './summons/character'
-import type { CharacterId, GameState } from './types'
+import type { ArmyUnit, CharacterId, GameState } from './types'
 
 /** A mercenary (傭兵): a character with Character.mercenaryInfo, hired or not */
 export const isMercenary = (characterId: CharacterId): boolean => Boolean(CHARACTER_MAP[characterId]?.mercenaryInfo)
@@ -27,6 +27,27 @@ export function ownMorale(characterId: CharacterId): number | undefined {
   if (isSummon(characterId)) return SUMMON_MORALE
   return undefined
 }
+
+/**
+ * Supplies a unit of an invasion takes as it sets out (SORTIE_SUPPLIES per soldier of its type); a summoned unit's
+ * whatever its HP (SORTIE_SUMMON_SUPPLIES), a mercenary's none. Not rounded
+ */
+export function unitSupplies(unit: ArmyUnit): number {
+  if (unit.knightId !== null && isMercenary(unit.knightId)) return 0
+  if (unit.knightId !== null && isSummon(unit.knightId)) return SORTIE_SUMMON_SUPPLIES[unit.unitType] ?? 0
+  return unit.soldiers * (SORTIE_SUPPLIES[unit.unitType] ?? 0)
+}
+
+/** Supplies an invasion's army takes from its city as it sets out (rounded up) */
+export const armySupplies = (units: readonly ArmyUnit[]): number =>
+  Math.ceil(units.reduce((sum, u) => sum + unitSupplies(u), 0))
+
+/**
+ * Supplies given back for a unit of an invasion coming out of it with `left` soldiers (a summoned unit's HP):
+ * SORTIE_REFUND_RATE of what they took, nothing with none left. Not rounded
+ */
+export const refundedSupplies = (unit: ArmyUnit, left: number): number =>
+  (left > 0 ? unitSupplies({ ...unit, soldiers: left }) * SORTIE_REFUND_RATE : 0)
 
 /** Most units of an invasion, those the commander leads indirectly included */
 export const MAX_UNITS = 6

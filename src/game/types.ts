@@ -620,6 +620,11 @@ export interface Entry {
   /** Soldiers of its units (taken from `from` as it set out), joining those of `to`, and their morale */
   soldiers: number
   morale: number
+  /**
+   * Supplies `to` gets back as the army gets there: a share of those it set out with (refundedSupplies, every unit
+   * getting there). Omitted: none (a save made before supplies were carried)
+   */
+  supplies?: number
 }
 
 /** A side of a battle: its knights and the units it fights with (the battle screen's troops) */
@@ -709,6 +714,12 @@ export interface SoldierReturn {
   soldiers: number
 }
 
+/** Supplies a city got back after a battle: of the attacker's units coming out alive (refundedSupplies) */
+export interface SupplyReturn {
+  cityId: CityId
+  supplies: number
+}
+
 /**
  * A unit wiped out on the battlefield, as the battle screen reports it
  * (battle-runtime's WipeoutReport). Its knight retreats on their own and may be
@@ -774,6 +785,8 @@ export interface BattleReport {
   freed: readonly CharacterId[]
   /** Soldiers each city got after the battle, in the order they got there (a mercenary's stay theirs) */
   soldiers: readonly SoldierReturn[]
+  /** Supplies each city got back after the battle, in the order the units got there (none listed: none) */
+  supplies: readonly SupplyReturn[]
   /**
    * The work with a relic lost with the city captured: a repair or a production (its supplies, its gold and a relic being
    * repaired are gone) or a building using a relic (BuildingWork.relicItemId; the relic is gone from the box too). null: none

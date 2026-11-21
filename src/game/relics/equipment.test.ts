@@ -4,7 +4,7 @@ import {
   equipProblem, equipRelic, GameRuleError, orderProblem, relicsOf, releaseEquipment, requestPapalRepair, resolveBattle, startNextBattle,
   unequipProblem, unequipRelic, unitTypesOf, type ArmyUnit, type GameState,
 } from '..'
-import { playing } from '../testing'
+import { playing, stocked } from '../testing'
 
 const FLUEN = 'P012' // カルタ書院
 const AMBARIA = 'P004' // レオニス帝国, next to フルーエン
@@ -148,7 +148,7 @@ describe('what can be worn', () => {
 describe('what wearing gives', () => {
   it('leads the unit type of a ライフル, until taken off', () => {
     const draft = { factionId: 'carta', from: FLUEN, to: AMBARIA, commander: ELWIN, knights: [ELWIN], units: [unit(ELWIN, 'rifleman')] }
-    let state = playing('carta')
+    let state = stocked(playing('carta'))
     expect(unitTypesOf(state, ELWIN)).toEqual(['infantry', 'cavalry'])
     expect(orderProblem(state, draft)).toBe(`${ELWIN} はライフル兵を率いられません`)
     state = equipRelic(state, ELWIN, 0, RIFLE)

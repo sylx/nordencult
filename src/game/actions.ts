@@ -1,4 +1,4 @@
-import { MAX_SOLDIERS, defaultUnitType, hasOwnSoldiers, isMercenary, mixMorale, ownSoldiers } from './army'
+import { MAX_SOLDIERS, armySupplies, defaultUnitType, hasOwnSoldiers, isMercenary, mixMorale, ownSoldiers, refundedSupplies } from './army'
 import { battleRecord, withCityEvent } from './chronicle'
 import { defenderArmy } from './defense'
 import { successorLord, withGovernor, withoutAssignee } from './economy/domestic'
@@ -19,7 +19,7 @@ import { rejoinCity, runRoaming, wanderer } from './roaming'
 import type {
   ArmyUnit, Battle, BattleEndReason, BattleReport, BattleRetreat, BattleSide, BattleSurvivor, BattleWinner, BattleWipeout, CharacterId,
   CharacterMove, CharacterState, Chronicle, CityId, CityState, DefenseDraft, Entry, GameState, GovernorAppointment, Imprisonment,
-  InvasionOrder, MercenaryState, PrisonerOrder, SoldierReturn,
+  InvasionOrder, MercenaryState, PrisonerOrder, SoldierReturn, SupplyReturn,
 } from './types'
 import { withoutRelicItem } from './relics/box'
 import { releaseEquipment } from './relics/equipment'
@@ -106,7 +106,7 @@ export function endFactionTurn(state: GameState, random: () => number = Math.ran
  *   defends with an army of its own (defenderArmy); a faction the player plays forms it (pendingDefense, then
  *   formDefense). The soldiers of each army are taken from its city.
  * The army's soldiers are taken from the city it sets out from (as many as it has left), entering or invading,
- * but for a mercenary's, who are their own.
+ * but for a mercenary's, who are their own; and the supplies it carries (armySupplies, as many as the city has).
  * With no order left the next turn starts. Does nothing while a battle, an entry or a decision is under way, so
  * calling it twice is harmless.
  * Knights setting out on the invasion leave their assignments, and a lord is followed by another in their city
@@ -130,8 +130,10 @@ export function startNextBattle(state: GameState, random: () => number = Math.ra
       const entry: Entry = {
         id: `entry-${state.serial}`, orderId: order.id, factionId, from, to, knights,
         soldiers: citySoldiers(units), morale: state.cities[from].troopMorale,
+        // No battle: every unit gets there
+        supplies: Math.floor(units.reduce((sum, u) => sum + refundedSupplies(u, u.soldiers), 0)),
       }
-      const departed = withTroops(setOutArmy(state, from, knights, queue, random), from, -entry.soldiers)
+      const departed = withSupplies(withTroops(setOutArmy(state, from, knights, queue, random), from, -entry.soldiers), from, -armySupplies(units))
       return { ...departed, march: { ...march, moved: true, queue, entry }, serial: state.serial + 1 }
     }
     if (owner !== march.owners[to] && isPlayerFaction(state, factionId) && !march.confirmed.includes(order.id)) {
@@ -140,6 +142,7 @@ export function startNextBattle(state: GameState, random: () => number = Math.ra
     const battle = createBattle(state, order, army)
     const left = queue.filter((q) => state.orders.find((o) => o.id === q)?.from !== to)
     let departed = withTroops(setOutArmy(state, from, knights, left, random), from, -citySoldiers(battle.attacker.units))
+    departed = withSupplies(departed, from, -armySupplies(battle.attacker.units))
     departed = withTroops(departed, to, -citySoldiers(battle.defender.units))
     return { ...departed, march: { ...march, moved: true, queue: left, current: battle }, serial: state.serial + 1 }
   }
@@ -178,7 +181,8 @@ export function decideInvasion(state: GameState, orderId: string, goOn: boolean)
 
 /**
  * The army of the entry under way gets into the city of its faction: its knights serve there, as knights moving
- * there do (leaving their assignments in the city they set out from), and its soldiers join the city's. The city's lord stays
+ * there do (leaving their assignments in the city they set out from), and its soldiers join the city's, which gets
+ * back the supplies of the units (Entry.supplies). The city's lord stays
  */
 export function finishEntry(state: GameState, entryId: string): GameState {
   const entry = state.march?.entry
@@ -189,7 +193,8 @@ export function finishEntry(state: GameState, entryId: string): GameState {
     city = { ...city, assignments: withoutAssignee(city.assignments, id) }
     characters[id] = { ...characters[id], cityId: entry.to }
   }
-  const entered = withTroops({ ...state, cities: { ...state.cities, [entry.from]: city } }, entry.to, entry.soldiers, entry.morale)
+  const entered = withSupplies(withTroops({ ...state, cities: { ...state.cities, [entry.from]: city } }, entry.to, entry.soldiers, entry.morale),
+    entry.to, entry.supplies ?? 0)
   return { ...entered, characters, march: { ...state.march, entry: null } }
 }
 
@@ -213,6 +218,13 @@ function setOutArmy(
     assignments = withGovernor(assignments, successorLord(state, from, excluded, random))
   }
   return assignments === city.assignments ? state : { ...state, cities: { ...state.cities, [from]: { ...city, assignments } } }
+}
+
+/** `state` with `supplies` added to (or, negative, taken from: as many as it has) a city's */
+function withSupplies(state: GameState, cityId: CityId, supplies: number): GameState {
+  const city = state.cities[cityId]
+  if (!city || supplies === 0) return state
+  return { ...state, cities: { ...state.cities, [cityId]: { ...city, storedSupplies: Math.max(0, city.storedSupplies + supplies) } } }
 }
 
 /** `state` with `soldiers` added to (or, negative, taken from) a city's, those added at `morale` */
@@ -315,6 +327,8 @@ function startTurn(state: GameState): GameState {
  * with their knights: the winner's into the city fought over (the attacker's joining the soldiers the defender did
  * not send out), the attacker's back where they set out from, the defender's to where its knights retreat (lost
  * when they have nowhere to go). Soldiers joining a city mix their morale with its soldiers'.
+ * Supplies: the attacker's units coming out alive (retreating, not captured, or still on the battlefield; a summoned
+ * unit not lost) give back to the city they get to a share of the supplies they set out with (refundedSupplies).
  * Knights who leave their faction (captured, wandering, released) take off what they wear (releaseEquipment).
  * Mercenaries are not captured and their soldiers stay their own whatever happens, won or lost. They are no lords. One
  * wiped out leaves the contract, wherever their side could retreat to, at a cost to the faction's standing; one with
@@ -414,6 +428,18 @@ export function resolveBattle(
     if (known) known.soldiers += count
     else soldiers.push({ cityId: target, soldiers: count })
   }
+  /** Supplies given back to each city: the attacker's units coming out alive (not rounded till they are given) */
+  const refunds: { cityId: CityId; supplies: number }[] = []
+  /**
+   * The attacker's unit of a knight (the first led indirectly for null: their unit types take the same supplies) coming
+   * out with `left` soldiers to `target`. A summoned unit's are given back where it ends up, once its fate is known
+   */
+  const refund = (side: BattleSide, knightId: CharacterId | null, target: CityId | null | undefined, left: number) => {
+    if (side !== 'attacker' || (knightId !== null && isSummon(knightId))) return
+    const unit = attacker.units.find((u) => u.knightId === knightId)
+    const supplies = unit ? refundedSupplies(unit, left) : 0
+    if (target && supplies > 0) refunds.push({ cityId: target, supplies })
+  }
   /** Soldiers of a knight's unit as the battle started */
   const startedWith = (side: BattleSide, knightId: CharacterId | null) =>
     battle[side].units.find((u) => u.knightId !== null && u.knightId === knightId)?.soldiers ?? 0
@@ -430,6 +456,7 @@ export function resolveBattle(
     if (r.captured) continue
     const leaving = r.soldiers ?? startedWith(r.side, r.knightId)
     if (!keepOwn(r.knightId, leaving)) addSoldiers(r.to, leaving, battle[r.side].morale)
+    refund(r.side, r.knightId, r.to, leaving)
     if (r.knightId === null) continue
     if (r.side === 'attacker') move(r.knightId, 'return', r.to)
     // Only defenders still in the city (another battle may have moved them)
@@ -502,10 +529,29 @@ export function resolveBattle(
     .filter((u) => u.knightId === null || !gone.has(u.knightId))
     .map((u): BattleSurvivor => ({ side, knightId: u.knightId, soldiers: u.soldiers })))
   for (const unit of remaining) {
-    if (keepOwn(unit.knightId, unit.soldiers)) continue
     const won = unit.side === winner
     const target = won ? cityId : unit.side === 'attacker' ? attacker.from : refuge
+    refund(unit.side, unit.knightId, target, unit.soldiers)
+    if (keepOwn(unit.knightId, unit.soldiers)) continue
     addSoldiers(target, unit.soldiers, battle[unit.side].morale)
+  }
+  // A summoned unit of the attacker not lost (wiped out, with nowhere to go, or left with no HP) gives back to the city it is in
+  for (const unit of attacker.units) {
+    const id = unit.knightId
+    if (id === null || !isSummon(id) || lostSummons.includes(id)) continue
+    const target = characters[id]?.cityId
+    const supplies = refundedSupplies(unit, summonLeft.get(id) ?? unit.soldiers)
+    if (target && supplies > 0) refunds.push({ cityId: target, supplies })
+  }
+  const supplies: SupplyReturn[] = []
+  for (const r of refunds) {
+    const known = supplies.find((s) => s.cityId === r.cityId)
+    if (known) known.supplies += r.supplies
+    else supplies.push({ cityId: r.cityId, supplies: r.supplies })
+  }
+  for (const s of supplies) {
+    s.supplies = Math.floor(s.supplies)
+    cities[s.cityId] = { ...cities[s.cityId], storedSupplies: cities[s.cityId].storedSupplies + s.supplies }
   }
 
   const governors: GovernorAppointment[] = []
@@ -547,7 +593,7 @@ export function resolveBattle(
 
   const report: BattleReport = {
     battle, winner, reason, cityCaptured: winner === 'attacker', moves, retreats: [...retreats], wipeouts: [...wipeouts], governors,
-    captives, prisoners, freed, soldiers, lostRelicWork,
+    captives, prisoners, freed, soldiers, supplies: supplies.filter((s) => s.supplies > 0), lostRelicWork,
     summons: Object.fromEntries([...attacker.knights, ...defender.knights, ...lostSummons].flatMap((id) => (state.summons[id] ? [[id, state.summons[id]]] : []))),
     lostSummons,
   }

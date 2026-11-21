@@ -149,6 +149,19 @@ export const STANDING_PRIDE_STEP = 20
 /** The chance a mercenary not hired or a 放浪 knight goes on to a neighbouring city in a progress phase */
 export const ROAM_MOVE_CHANCE = 0.5
 
-/** Supplies and gold each soldier setting out on an invasion costs */
-export const SORTIE_SUPPLIES = 0.2
+/**
+ * Supplies each soldier of a unit type takes as an invasion sets out (出撃), the army carrying them. A mercenary's
+ * company takes none (ランツクネヒト is theirs alone: listed for a knight who might lead it)
+ */
+export const SORTIE_SUPPLIES: Readonly<Record<string, number>> = {
+  infantry: 0.5, archer: 0.5, mage: 0.5, cavalry: 2, rifleman: 5, artillery: 10, landsknecht: 0.5,
+}
+/** Supplies a summoned unit takes as an invasion sets out, whatever its HP (by its monster's unit type) */
+export const SORTIE_SUMMON_SUPPLIES: Readonly<Record<string, number>> = { dragon: 500, golem: 200, behemoth: 1000 }
+/**
+ * Share of the supplies of the units coming out of the invasion alive (each soldier left; a summoned unit left with any HP)
+ * given back to the city they get to after it: the one taken, the one gone back or retreated to, the one entered
+ */
+export const SORTIE_REFUND_RATE = 0.5
+/** Gold each soldier setting out on an invasion costs (not used yet) */
 export const SORTIE_GOLD = 0.05

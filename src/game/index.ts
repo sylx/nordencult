@@ -2,7 +2,7 @@
 export * from './types'
 export * from './actions'
 export * from './queries'
-export { MAX_MORALE, MAX_SOLDIERS, MAX_UNITS, defaultUnitType, hasOwnSoldiers, INDIRECT_ABILITY_RATE, isMercenary, mixMorale, ownMorale, ownSoldiers, unitAbilities, unitTypesOf } from './army'
+export { MAX_MORALE, MAX_SOLDIERS, MAX_UNITS, armySupplies, defaultUnitType, hasOwnSoldiers, INDIRECT_ABILITY_RATE, isMercenary, mixMorale, ownMorale, ownSoldiers, refundedSupplies, unitAbilities, unitSupplies, unitTypesOf } from './army'
 export * from './economy'
 export * from './research'
 export * from './relics'

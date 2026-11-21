@@ -10,6 +10,11 @@ export function playing(...factions: FactionId[]): GameState {
   return state
 }
 
+/** For tests: every city with `supplies` stored, for invasions (armySupplies) their supplies would not allow otherwise */
+export const stocked = (state: GameState, supplies = 100_000): GameState => ({
+  ...state, cities: Object.fromEntries(Object.entries(state.cities).map(([id, city]) => [id, { ...city, storedSupplies: supplies }])),
+})
+
 /** A state with no summoned unit, for what looks a character up in the summons only */
 export const NO_SUMMONS: Pick<GameState, 'summons'> = { summons: {} }
 

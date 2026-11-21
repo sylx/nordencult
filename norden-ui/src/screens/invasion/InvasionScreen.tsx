@@ -48,6 +48,13 @@ export interface InvasionScreenProps {
   maxSoldiers?: number
   /** Morale of the starting city's soldiers (0..100), which every unit has. Omitted: not shown */
   morale?: number
+  /**
+   * Supplies available in the starting city, which the army takes as it sets out (`armySupplies`): what it needs and
+   * what the city keeps are shown, and an army needing more is not confirmed. Omitted: supplies are not shown (defense)
+   */
+  supplyPool?: number
+  /** The host's supplies the army takes (e.g. by unit type; a mercenary's none). Omitted: none */
+  armySupplies?: (units: readonly InvasionAssignment[]) => number
   /** The host's basic attack and defense of a unit led by its knight (or indirectly by `commander`). Omitted: not shown */
   unitPower?: (unit: InvasionAssignment, commander: string) => { attack: number; defense: number }
   /** Soldiers step of the sliders */
@@ -84,9 +91,11 @@ function evenShares(count: number, pool: number, cap: number, step: number): num
  * A unit of soldiers of its own: a mercenary's company, or a summoned unit (its HP). Its unit type and soldiers are fixed,
  * not taken from the pool, and it cannot lead the army. undefined: anyone else
  */
-function ownUnit(knight: KnightView | undefined): { soldiers: number; morale?: number; label: string } | undefined {
-  if (knight?.mercenary) return { soldiers: knight.mercenary.soldiers, morale: knight.mercenary.morale, label: '傭兵' }
-  if (knight?.summon) return { soldiers: knight.summon.hp, morale: knight.summon.morale, label: '召喚ユニット' }
+function ownUnit(knight: KnightView | undefined): { soldiers: number; max: number; morale?: number; label: string } | undefined {
+  if (knight?.mercenary) {
+    return { soldiers: knight.mercenary.soldiers, max: knight.mercenary.maxSoldiers, morale: knight.mercenary.morale, label: '傭兵' }
+  }
+  if (knight?.summon) return { soldiers: knight.summon.hp, max: knight.summon.maxHp, morale: knight.summon.morale, label: '召喚ユニット' }
   return undefined
 }
 
@@ -104,9 +113,12 @@ function draftProblem(units: readonly InvasionAssignment[]) {
  * While there is room, the commander can also lead units without a knight (indirectUnitTypes).
  * A mercenary (KnightView.mercenary) or a summoned unit (KnightView.summon, its HP) joins with their own soldiers and
  * unit type, which the screen does not change and does not count against the soldier pool, and cannot be the commander.
+ * Any unit can be taken off, the commander's too (the next knight who can lead takes over, or the army is gone).
+ * With supplyPool, the supplies the army takes (armySupplies) are shown with those the city keeps.
  */
 export default function InvasionScreen({
-  from, to, defenders, knights, unitTypes, indirectUnitTypes, maxUnits = 6, soldierPool, maxSoldiers = soldierPool, morale, unitPower, soldierStep = 10, validate,
+  from, to, defenders, knights, unitTypes, indirectUnitTypes, maxUnits = 6, soldierPool, maxSoldiers = soldierPool, morale, supplyPool, armySupplies,
+  unitPower, soldierStep = 10, validate,
   onConfirm, onCancel, confirmLabel, children, mode = 'invasion',
 }: InvasionScreenProps) {
   const labels = MODE_LABELS[mode]
@@ -127,7 +139,11 @@ export default function InvasionScreen({
   const remaining = Math.max(0, soldierPool - used)
   const full = units.length >= maxUnits
   const draft: InvasionDraft = { commander: commander?.id ?? null, units: units.map(({ key: _, ...unit }) => unit) }
-  const problem = draftProblem(units) ?? validate?.(draft) ?? null
+  // Supplies the army takes, and those the city keeps (negative: short)
+  const supplies = supplyPool === undefined ? undefined : armySupplies?.(draft.units) ?? 0
+  const suppliesKept = supplyPool === undefined || supplies === undefined ? undefined : supplyPool - supplies
+  const supplyProblem = suppliesKept !== undefined && suppliesKept < 0 ? `物資が${(-suppliesKept).toLocaleString()}足りません` : null
+  const problem = draftProblem(units) ?? supplyProblem ?? validate?.(draft) ?? null
 
   /** Puts the commander first (a knight of a higher rank takes over) */
   const arrange = (next: readonly Slot[]): readonly Slot[] => {
@@ -237,12 +253,21 @@ export default function InvasionScreen({
                   <Button size="small" onClick={shareEvenly}>兵を均等に分ける</Button>
                 </span>}
               </header>
-              {/* The soldiers' city: the starting one (defense: the one defended) */}
-              <p className={`norden-invasion-stays ${remaining === 0 ? 'is-empty' : ''}`}>
-                <span className="norden-invasion-stays-label">{labels.stays((mode === 'defense' ? to : from).name)}</span>
-                <b>{remaining.toLocaleString()}</b>
-                <span className="norden-invasion-stays-of">/ {soldierPool.toLocaleString()}</span>
-              </p>
+              <div className="norden-invasion-stock">
+                {/* The soldiers' city: the starting one (defense: the one defended) */}
+                <p className={`norden-invasion-stays ${remaining === 0 ? 'is-empty' : ''}`}>
+                  <span className="norden-invasion-stays-label">{labels.stays((mode === 'defense' ? to : from).name)}</span>
+                  <b>{remaining.toLocaleString()}</b>
+                  <span className="norden-invasion-stays-of">/ {soldierPool.toLocaleString()}</span>
+                </p>
+                {supplyPool !== undefined && suppliesKept !== undefined && (
+                  <p className={`norden-invasion-stays ${suppliesKept <= 0 ? 'is-empty' : ''}`} aria-label={`${from.name}に残る物資`}>
+                    <span className="norden-invasion-stays-label">{from.name}に残る物資</span>
+                    <b>{suppliesKept < 0 ? `不足 ${(-suppliesKept).toLocaleString()}` : suppliesKept.toLocaleString()}</b>
+                    <span className="norden-invasion-stays-of">/ {supplyPool.toLocaleString()}</span>
+                  </p>
+                )}
+              </div>
               {!commander
                 ? <p className="norden-window-section-empty norden-invasion-empty">左の一覧から軍団長を選んでください。<br />軍団長が{labels.leads}を率います。</p>
                 : <div className="norden-invasion-units norden-window-scroll">
@@ -259,7 +284,7 @@ export default function InvasionScreen({
                           <ChoiceGroup label={`${name}の兵科`} value={item.unitType}
                             options={indirectChoices.map(type => ({ value: type.id, label: type.name, icon: type.icon, title: type.description }))}
                             onChange={unitType => change(item.key, { unitType })} />
-                          <QuantityInput label={`${name}の兵数`} unit="人" step={soldierStep} value={item.soldiers}
+                          <QuantityInput label={`${name}隊の兵数`} unit="人" step={soldierStep} value={item.soldiers}
                             max={Math.min(maxSoldiers, item.soldiers + remaining)}
                             onChange={soldiers => change(item.key, { soldiers })} />
                         </section>
@@ -273,22 +298,30 @@ export default function InvasionScreen({
                       <section key={item.key} className={`norden-invasion-unit ${isCommander ? 'is-commander' : ''}`} aria-label={`${knight.name}の部隊`}>
                         <KnightCard knight={{ ...knight, subtitle: undefined, stats: undefined }} compact className="norden-invasion-unit-card"
                           aside={isCommander
-                            ? <span className="norden-invasion-role is-commander">軍団長</span>
+                            ? <span className="norden-invasion-pick">
+                              <span className="norden-invasion-role is-commander">軍団長</span>
+                              <Button size="small" aria-label={`${knight.name}の部隊を外す`} onClick={() => remove(item.key)}>外す</Button>
+                            </span>
                             : <span className="norden-invasion-pick">
                               {!own && <Button size="small" aria-label={`${knight.name}を軍団長にする`} disabled={Boolean(leadReason)} title={leadReason}
                                 onClick={() => lead(item.key)}>軍団長にする</Button>}
                               <Button size="small" aria-label={`${knight.name}の部隊を外す`} onClick={() => remove(item.key)}>外す</Button>
                             </span>} />
                         {own
-                          ? <p className="norden-invasion-mercenary" aria-label={`${knight.name}の部隊の内容`}>
-                            {unitTypes.find(type => type.id === item.unitType)?.name ?? item.unitType}・{item.soldiers.toLocaleString()}{knight.summon ? '（HP）' : '人'}
-                            <small>{own.label}の兵科と兵数は変えられません</small>
-                          </p>
+                          // Their own unit type and soldiers, shown as a unit's are but fixed
+                          ? <>
+                            <p className="norden-invasion-mercenary" aria-label={`${knight.name}の部隊の内容`}>
+                              {unitTypes.find(type => type.id === item.unitType)?.name ?? item.unitType}
+                              <small>{own.label}の兵科と{knight.summon ? 'HP' : '兵数'}は変えられません</small>
+                            </p>
+                            <QuantityInput label={`${knight.name}隊の${knight.summon ? 'HP' : '兵数'}`} unit={knight.summon ? 'HP' : '人'}
+                              value={item.soldiers} max={Math.max(item.soldiers, own.max)} disabled onChange={() => {}} />
+                          </>
                           : <>
                             <ChoiceGroup label={`${knight.name}の兵科`} value={item.unitType}
                               options={unitTypesOf(knight).map(type => ({ value: type.id, label: type.name, icon: type.icon, title: type.description }))}
                               onChange={unitType => change(item.key, { unitType })} />
-                            <QuantityInput label={`${knight.name}の兵数`} unit="人" step={soldierStep} value={item.soldiers}
+                            <QuantityInput label={`${knight.name}隊の兵数`} unit="人" step={soldierStep} value={item.soldiers}
                               max={Math.min(maxSoldiers, item.soldiers + remaining)}
                               onChange={soldiers => change(item.key, { soldiers })} />
                           </>}
@@ -338,7 +371,7 @@ export default function InvasionScreen({
                         <span className="norden-invasion-slot-leader">{item.knightId === null ? `間接指揮（${commander?.name}）` : name}</span>
                         <span className="norden-invasion-slot-gauge">
                           <span>兵数</span>
-                          <StatBar label={`${name}の兵数`} value={item.soldiers}
+                          <StatBar label={`${name}隊の兵数`} value={item.soldiers}
                             max={maxSoldiers} tone="production" />
                         </span>
                         {unitMorale !== undefined && (
@@ -364,6 +397,11 @@ export default function InvasionScreen({
             <span className="norden-invasion-total">
               兵数 <b>{used.toLocaleString()}</b> / {soldierPool.toLocaleString()}
             </span>
+            {supplyPool !== undefined && supplies !== undefined && (
+              <span className={`norden-invasion-total ${supplies > supplyPool ? 'is-short' : ''}`} aria-label="必要な物資">
+                必要な物資 <b>{supplies.toLocaleString()}</b> / {supplyPool.toLocaleString()}
+              </span>
+            )}
             <span className="norden-invasion-problem" role="status">{problem ?? ''}</span>
             {onCancel && <Button variant="quiet" onClick={onCancel}>やめる</Button>}
             <Button variant="primary" disabled={problem !== null} title={problem ?? undefined} onClick={() => onConfirm(draft)}>

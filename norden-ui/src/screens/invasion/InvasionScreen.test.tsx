@@ -44,8 +44,14 @@ describe('InvasionScreen', () => {
     const { onConfirm } = withMercenary()
     await userEvent.click(button('エルネストを軍団長にする'))
     await userEvent.click(button('ブロックを加える'))
-    expect(unit('ブロックの部隊').getByLabelText('ブロックの部隊の内容')).toHaveTextContent('騎兵・500人')
-    expect(unit('ブロックの部隊').queryByRole('spinbutton')).not.toBeInTheDocument()
+    expect(unit('ブロックの部隊').getByLabelText('ブロックの部隊の内容')).toHaveTextContent('騎兵傭兵の兵科と兵数は変えられません')
+    expect(unit('ブロックの部隊').queryByRole('radiogroup')).not.toBeInTheDocument()
+    // Their soldiers on a slider that cannot be moved
+    const slider = unit('ブロックの部隊').getByRole('slider', { name: 'ブロック隊の兵数' })
+    expect(slider).toBeDisabled()
+    expect(slider).toHaveValue('500')
+    expect(slider).toHaveAttribute('max', '500')
+    expect(unit('ブロックの部隊').getByRole('spinbutton', { name: 'ブロック隊の兵数（数値）' })).toBeDisabled()
     await userEvent.click(button('兵を均等に分ける'))
     await userEvent.click(confirm())
     expect(onConfirm.mock.calls[0]![0].units).toEqual([
@@ -64,7 +70,11 @@ describe('InvasionScreen', () => {
     expect(button('イグナーヴを軍団長にする')).toHaveAttribute('aria-description', '召喚ユニットは軍団長になれません')
     await userEvent.click(button('エルネストを軍団長にする'))
     await userEvent.click(button('イグナーヴを加える'))
-    expect(unit('イグナーヴの部隊').getByLabelText('イグナーヴの部隊の内容')).toHaveTextContent('ドラゴン・450（HP）召喚ユニットの兵科と兵数は変えられません')
+    expect(unit('イグナーヴの部隊').getByLabelText('イグナーヴの部隊の内容')).toHaveTextContent('ドラゴン召喚ユニットの兵科とHPは変えられません')
+    const hp = unit('イグナーヴの部隊').getByRole('slider', { name: 'イグナーヴ隊のHP' })
+    expect(hp).toBeDisabled()
+    expect(hp).toHaveValue('450')
+    expect(hp).toHaveAttribute('max', '600')
     expect(screen.queryByRole('button', { name: 'イグナーヴを軍団長にする' })).not.toBeInTheDocument()
     expect(screen.getByRole('meter', { name: 'イグナーヴの士気' })).toHaveAttribute('aria-valuenow', '70')
     await userEvent.click(button('兵を均等に分ける'))
@@ -105,13 +115,13 @@ describe('InvasionScreen', () => {
     // エルネスト takes 400 (the cap of a unit); リディア gets the 200 left
     expect(unit('エルネストの部隊').getByRole('radio', { name: '騎兵' })).toHaveAttribute('aria-checked', 'true')
     expect(unit('リディアの部隊').getByRole('radio', { name: '歩兵' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('spinbutton', { name: 'エルネストの兵数（数値）' })).toHaveValue(400)
-    expect(screen.getByRole('spinbutton', { name: 'リディアの兵数（数値）' })).toHaveValue(200)
-    expect(screen.getByRole('slider', { name: 'リディアの兵数' })).toHaveAttribute('max', '200')
+    expect(screen.getByRole('spinbutton', { name: 'エルネスト隊の兵数（数値）' })).toHaveValue(400)
+    expect(screen.getByRole('spinbutton', { name: 'リディア隊の兵数（数値）' })).toHaveValue(200)
+    expect(screen.getByRole('slider', { name: 'リディア隊の兵数' })).toHaveAttribute('max', '200')
 
     await userEvent.click(unit('リディアの部隊').getByRole('radio', { name: '弓兵' }))
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'エルネストの兵数（数値）' }), { target: { value: '300' } })
-    expect(screen.getByRole('slider', { name: 'リディアの兵数' })).toHaveAttribute('max', '300')
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'エルネスト隊の兵数（数値）' }), { target: { value: '300' } })
+    expect(screen.getByRole('slider', { name: 'リディア隊の兵数' })).toHaveAttribute('max', '300')
     await userEvent.click(confirm())
     expect(onConfirm).toHaveBeenCalledWith({
       commander: 'k1',
@@ -132,6 +142,55 @@ describe('InvasionScreen', () => {
     expect(unit('エルネストの部隊').getByText('軍団長')).toBeInTheDocument()
   })
 
+  it('takes the commander off in the army too, the next knight taking over', async () => {
+    withMercenary()
+    await userEvent.click(button('エルネストを軍団長にする'))
+    await userEvent.click(button('リディアを加える'))
+    await userEvent.click(button('ブロックを加える'))
+    await userEvent.click(button('エルネストの部隊を外す'))
+    expect(units()).toEqual(['リディアの部隊', 'ブロックの部隊'])
+    expect(unit('リディアの部隊').getByText('軍団長')).toBeInTheDocument()
+    // Nobody left to lead the mercenary
+    await userEvent.click(button('リディアの部隊を外す'))
+    expect(units()).toEqual([])
+  })
+
+  it('shows the supplies the army takes and those the city keeps, and blocks an army short of them', async () => {
+    // 騎兵 2 a soldier, anyone else 0.5
+    const armySupplies = vi.fn((list: readonly { unitType: string; soldiers: number }[]) =>
+      list.reduce((sum, item) => sum + item.soldiers * (item.unitType === 'cavalry' ? 2 : 0.5), 0))
+    setup({ supplyPool: 1000, armySupplies })
+    const kept = () => screen.getByLabelText('フルーエンに残る物資')
+    expect(kept()).toHaveTextContent('1,000/ 1,000')
+    expect(screen.getByLabelText('必要な物資')).toHaveTextContent('必要な物資 0 / 1,000')
+    await userEvent.click(button('エルネストを軍団長にする'))
+    // 騎兵 400
+    expect(screen.getByLabelText('必要な物資')).toHaveTextContent('必要な物資 800 / 1,000')
+    expect(kept()).toHaveTextContent('200/ 1,000')
+    expect(confirm()).toBeEnabled()
+    // リディア's 歩兵 200: 100 more
+    await userEvent.click(button('リディアを加える'))
+    expect(kept()).toHaveTextContent('100/ 1,000')
+    await userEvent.click(unit('エルネストの部隊').getByRole('radio', { name: '歩兵' }))
+    await userEvent.click(unit('リディアの部隊').getByRole('radio', { name: '騎兵' }))
+    // 歩兵 400 × 0.5 + 騎兵 200 × 2 = 600
+    expect(kept()).toHaveTextContent('400/ 1,000')
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'エルネスト隊の兵数（数値）' }), { target: { value: '200' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'リディア隊の兵数（数値）' }), { target: { value: '400' } })
+    // 歩兵 200 × 0.5 + 騎兵 400 × 2 = 900; then 騎兵 for both, 1200
+    expect(kept()).toHaveTextContent('100/ 1,000')
+    await userEvent.click(unit('エルネストの部隊').getByRole('radio', { name: '騎兵' }))
+    expect(kept()).toHaveTextContent('不足 200/ 1,000')
+    expect(confirm()).toBeDisabled()
+    expect(confirm()).toHaveAttribute('aria-description', '物資が200足りません')
+  })
+
+  it('shows no supplies without a pool (the defense)', () => {
+    setup()
+    expect(screen.queryByLabelText('必要な物資')).not.toBeInTheDocument()
+    expect(screen.queryByText(/物資/)).not.toBeInTheDocument()
+  })
+
   it('makes a knight who must lead the commander, and keeps them there', async () => {
     const { onConfirm } = setup({ soldierPool: 2000 })
     await userEvent.click(button('エルネストを軍団長にする'))
@@ -150,7 +209,7 @@ describe('InvasionScreen', () => {
     expect(unit('間接指揮部隊1').getByText('軍団長 エルネスト が率いる')).toBeInTheDocument()
     expect(unit('間接指揮部隊1').getAllByRole('radio').map(radio => radio.textContent)).toEqual(['歩兵', '弓兵'])
     // maxSoldiers caps them like the knights' units
-    expect(screen.getByRole('spinbutton', { name: '間接指揮部隊1の兵数（数値）' })).toHaveValue(400)
+    expect(screen.getByRole('spinbutton', { name: '間接指揮部隊1隊の兵数（数値）' })).toHaveValue(400)
     await userEvent.click(unit('間接指揮部隊1').getByRole('radio', { name: '弓兵' }))
     await userEvent.click(confirm())
     expect(onConfirm).toHaveBeenCalledWith({
@@ -187,7 +246,7 @@ describe('InvasionScreen', () => {
     const commander = within(formation.getByRole('listitem', { name: 'エルネスト' }))
     expect(commander.getByText('騎兵')).toBeInTheDocument()
     expect(commander.getByText('軍団長')).toBeInTheDocument()
-    expect(commander.getByRole('meter', { name: 'エルネストの兵数' })).toHaveAttribute('aria-valuetext', '400 / 400')
+    expect(commander.getByRole('meter', { name: 'エルネスト隊の兵数' })).toHaveAttribute('aria-valuetext', '400 / 400')
     expect(commander.getByRole('meter', { name: 'エルネストの士気' })).toHaveAttribute('aria-valuenow', '70')
     expect(formation.getByRole('listitem', { name: 'エルネスト' }).querySelector('img')).toHaveAttribute('src', '/units/cavalry.webp')
     // the knight's face (their initial without a portrait), clipped round at the top left
@@ -196,12 +255,12 @@ describe('InvasionScreen', () => {
     expect(commander.getByText('防御').nextElementSibling).toHaveTextContent('120')
     const indirect = within(formation.getByRole('listitem', { name: '間接指揮部隊1' }))
     expect(indirect.getByText('間接指揮（エルネスト）')).toBeInTheDocument()
-    expect(indirect.getByRole('meter', { name: '間接指揮部隊1の兵数' })).toHaveAttribute('aria-valuetext', '400 / 400')
+    expect(indirect.getByRole('meter', { name: '間接指揮部隊1隊の兵数' })).toHaveAttribute('aria-valuetext', '400 / 400')
     expect(unitPower).toHaveBeenCalledWith({ knightId: null, unitType: 'infantry', soldiers: 400 }, 'k1')
     expect(formation.getAllByText('空き')).toHaveLength(2)
 
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'エルネストの兵数（数値）' }), { target: { value: '300' } })
-    expect(commander.getByRole('meter', { name: 'エルネストの兵数' })).toHaveAttribute('aria-valuenow', '300')
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'エルネスト隊の兵数（数値）' }), { target: { value: '300' } })
+    expect(commander.getByRole('meter', { name: 'エルネスト隊の兵数' })).toHaveAttribute('aria-valuenow', '300')
     expect(commander.getByText('攻撃').nextElementSibling).toHaveTextContent('30')
   })
 
@@ -225,7 +284,7 @@ describe('InvasionScreen', () => {
     await userEvent.click(button('リディアを加える'))
     await userEvent.click(button('＋ 間接指揮部隊（歩兵・弓兵）'))
     const soldiers = (names = ['エルネスト', 'リディア', '間接指揮部隊1']) => names
-      .map(name => (screen.getByRole('spinbutton', { name: `${name}の兵数（数値）` }) as HTMLInputElement).valueAsNumber)
+      .map(name => (screen.getByRole('spinbutton', { name: `${name}隊の兵数（数値）` }) as HTMLInputElement).valueAsNumber)
     expect(soldiers()).toEqual([400, 210, 0])
     await userEvent.click(button('兵を均等に分ける'))
     // the step left over goes to the commander's unit
@@ -241,10 +300,10 @@ describe('InvasionScreen', () => {
     setup({ soldierPool: 2000 })
     await userEvent.click(button('エルネストを軍団長にする'))
     await userEvent.click(button('リディアを加える'))
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'エルネストの兵数（数値）' }), { target: { value: '100' } })
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'エルネスト隊の兵数（数値）' }), { target: { value: '100' } })
     await userEvent.click(button('兵を均等に分ける'))
-    expect(screen.getByRole('spinbutton', { name: 'エルネストの兵数（数値）' })).toHaveValue(400)
-    expect(screen.getByRole('spinbutton', { name: 'リディアの兵数（数値）' })).toHaveValue(400)
+    expect(screen.getByRole('spinbutton', { name: 'エルネスト隊の兵数（数値）' })).toHaveValue(400)
+    expect(screen.getByRole('spinbutton', { name: 'リディア隊の兵数（数値）' })).toHaveValue(400)
   })
 
   it('blocks empty units', async () => {

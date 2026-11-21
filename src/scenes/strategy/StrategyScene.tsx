@@ -11,7 +11,7 @@ import { GameSettingsWindow } from '../../components/GameSettingsWindow'
 import { FACTION_MAP, factionColor, factionName } from '../../data/faction'
 import { INDIRECT_UNIT_TYPES } from '../../data/unitTypes'
 import {
-  BALANCE, MAX_SOLDIERS, MAX_UNITS, addMoveOrder, addOrder, addPrisonerOrder, addTransportOrder, appointSuccessor, assign, cancelPrisonerOrder, carryOutPrisonerOrder, prisonerOrderStands, cancelConstruction, cancelMoveOrder, cancelOrder, cancelTransportOrder,
+  BALANCE, MAX_SOLDIERS, MAX_UNITS, addMoveOrder, armySupplies, addOrder, addPrisonerOrder, addTransportOrder, appointSuccessor, assign, cancelPrisonerOrder, carryOutPrisonerOrder, prisonerOrderStands, cancelConstruction, cancelMoveOrder, cancelOrder, cancelTransportOrder,
   autoSummonName, characterOf, charactersIn, renameProblem, renameSummon, summonRelic, citiesOf, decideInvasion, decideRenewal, defenseKnights, defenseProblem, demolishBuilding, formDefense, resolveBattle, domesticProblem, endFactionTurn,
   dismantleRelic, dismissMercenary, endFactionTurnProblem, equipRelic, relicsOf, unequipRelic, finishEntry, invadeFromProblem, isPlayerFaction, isPlayerTurn, lordChangeProblem, mercenaryCityProblem, mustChooseResearch, requestPapalRepair, researchOf, setResearch,
   moveFromProblem, moveMonths, moveOrderProblem, moveRoute, moveTargets, movementLegs, openInvasionTargets, orderProblem, ownerOf, pauseConstruction, prisonersIn,
@@ -750,7 +750,8 @@ export default function StrategyScene() {
           <InvasionScreen from={cityView(game, from)} to={cityView(game, to)} defenders={stationedIn(game, to).length}
             knights={charactersIn(game, from).map((id) => knightView(game, id))} unitTypes={UNIT_TYPE_VIEWS}
             indirectUnitTypes={INDIRECT_UNIT_TYPES} maxUnits={MAX_UNITS} maxSoldiers={MAX_SOLDIERS} soldierPool={soldiersLeft(game, from)}
-            morale={game.cities[from].troopMorale} unitPower={(unit, commander) => unitPower(game, from, unit, commander)}
+            morale={game.cities[from].troopMorale} supplyPool={suppliesLeft(game, from)} armySupplies={armySupplies}
+            unitPower={(unit, commander) => unitPower(game, from, unit, commander)}
             validate={(draft) => orderProblem(game, draftOrder(faction, from, to, draft))}
             onCancel={nav.pop}
             onConfirm={(draft) => order((s) => addOrder(s, draftOrder(viewFaction(s), from, to, draft)), (s) => s.orders)} />

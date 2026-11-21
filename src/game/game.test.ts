@@ -6,9 +6,9 @@ import {
   resolveBattle, retreatCities, seasonOf, soldiersLeft, startNextBattle, turnOrder, unitAbilities, type ArmyUnit,
   decideInvasion, defaultUnitType, defenseKnights, defenseProblem, factionPower, finishEntry, formDefense, isPlayerTurn,
   addMoveOrder, dismissEvent, isRuler, rulerOf, setOfficers, type InvasionOrder, type BattleSurvivor,
-  type BattleRetreat, type BattleWipeout, type GameState,
+  type BattleRetreat, type BattleWipeout, type GameState, armySupplies, suppliesLeft,
 } from '.'
-import { playing } from './testing'
+import { playing, stocked } from './testing'
 import { CHARACTER_MAP } from '../data/character'
 import { FACTION_LIST } from '../data/faction'
 
@@ -180,13 +180,13 @@ describe('units', () => {
   const ambariaTroops = 220 * BALANCE.INITIAL_TROOPS_PER_PRODUCTION
 
   it('takes the soldiers of an order from its city', () => {
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     expect(state.cities[FLUEN].troops).toBe(fluenTroops)
     expect(soldiersLeft(addOrder(state, draft), FLUEN)).toBe(fluenTroops - 500)
   })
 
   it('checks the units of an order', () => {
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     expect(orderProblem(state, draft)).toBeNull()
     expect(orderProblem(state, { ...draft, units: units.slice(0, 1) })).not.toBeNull()
     expect(orderProblem(state, { ...draft, units: [units[0], { ...units[1], soldiers: 0 }] })).not.toBeNull()
@@ -203,7 +203,7 @@ describe('units', () => {
   })
 
   it('checks the units the commander leads indirectly', () => {
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     expect(orderProblem(state, { ...draft, units: [units[0], indirect('archer', 180), units[1], indirect('infantry')] })).toBeNull()
     expect(orderProblem(state, { ...draft, units: [...units, indirect('cavalry')] })).toBe('間接指揮部隊は騎兵にできません')
     expect(orderProblem(state, { ...draft, units: [...units, indirect('archer', MAX_SOLDIERS + 10)] })).toBe(`1部隊の兵数は${MAX_SOLDIERS}までです`)
@@ -212,7 +212,7 @@ describe('units', () => {
 
   it('leads the indirect units with half of the abilities of the commander', () => {
     const { leadership, strength, intelligence } = CHARACTER_MAP['015']
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     expect(unitAbilities(state, '015', '016')).toEqual({ leadership, strength, intelligence })
     expect(unitAbilities(state, null, '015')).toEqual({
       leadership: Math.floor(leadership / 2), strength: Math.floor(strength / 2), intelligence: Math.floor(intelligence / 2),
@@ -222,14 +222,14 @@ describe('units', () => {
   })
 
   it('allows 6 units at most', () => {
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     const sixth = [...units, ...Array.from({ length: 4 }, () => indirect('infantry'))]
     expect(orderProblem(state, { ...draft, units: sixth })).toBeNull()
     expect(orderProblem(state, { ...draft, units: [...sixth, indirect('infantry')] })).toBe('部隊は6つまでです')
   })
 
   it('says why a city cannot start an invasion', () => {
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     expect(invadeFromProblem(state, FLUEN)).toBeNull()
     expect(invadeFromProblem(state, AMBARIA)).toBe('自勢力の都市ではありません')
     expect(invadeFromProblem(addOrder(state, draft), FLUEN)).toBe('侵攻できる隣接都市がありません')
@@ -237,7 +237,7 @@ describe('units', () => {
   })
 
   it('takes the units into the battle', () => {
-    const marching = startNextBattle(endStrategyPhase(addOrder(playing('carta'), draft)))
+    const marching = startNextBattle(endStrategyPhase(addOrder(stocked(playing('carta')), draft)))
     expect(marching.march?.current?.attacker.units).toEqual(units)
   })
 
@@ -250,7 +250,7 @@ describe('units', () => {
   })
 
   it('defends with a provisional army: the knights of the city, or a garrison without them', () => {
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     const army = defenderArmy(state, AMBARIA, 'leonis', ['013'])
     // 生産 × 5 soldiers shared out, MAX_SOLDIERS at most in each unit
     expect(army).toEqual({
@@ -268,7 +268,7 @@ describe('units', () => {
   })
 
   it('gives the units the morale of the city they set out from', () => {
-    const state = playing('carta')
+    const state = stocked(playing('carta'))
     expect(state.cities[FLUEN].troopMorale).toBe(INITIAL_MORALE)
     const trained = { ...state, cities: { ...state.cities, [FLUEN]: { ...state.cities[FLUEN], troopMorale: 85 } } }
     const marching = startNextBattle(endStrategyPhase(addOrder(trained, draft)))
@@ -277,10 +277,10 @@ describe('units', () => {
 
   it('keeps the indirect units in the battle; the knight of the highest rank left takes over a commander who is gone', () => {
     const order = { ...draft, units: [...units, indirect('archer')] }
-    const marching = startNextBattle(endStrategyPhase(addOrder(playing('carta'), order)))
+    const marching = startNextBattle(endStrategyPhase(addOrder(stocked(playing('carta')), order)))
     expect(marching.march?.current?.attacker).toMatchObject({ commander: '015', units: [...units, indirect('archer')] })
 
-    let state = endStrategyPhase(addOrder(playing('carta'), order))
+    let state = endStrategyPhase(addOrder(stocked(playing('carta')), order))
     state = { ...state, characters: { ...state.characters, '015': { ...state.characters['015'], cityId: 'P026' } } }
     expect(startNextBattle(state).march?.current?.attacker).toMatchObject({
       commander: '016', knights: ['016'], units: [units[1], indirect('archer')],
@@ -619,6 +619,9 @@ describe('invasion part', () => {
 
     const entered = finishEntry(entering, entry.id)
     expect(entered.cities[TIRNA].troops).toBe(entering.cities[TIRNA].troops + entry.soldiers)
+    // No battle: every unit gets there, giving back half the supplies it carried
+    expect(entry.supplies).toBeGreaterThan(0)
+    expect(entered.cities[TIRNA].storedSupplies).toBe(entering.cities[TIRNA].storedSupplies + entry.supplies!)
     expect(entered.characters['075']).toMatchObject({ cityId: TIRNA, factionId: 'leonis' })
     expect(entered.characters['078']).toMatchObject({ cityId: TIRNA, factionId: 'leonis' })
     expect(governorOf(entered, TIRNA)).toBe('036')
@@ -633,13 +636,13 @@ describe('soldiers and defense', () => {
   const troops = (state: GameState, cityId: string) => state.cities[cityId].troops
   /** カルタ書院 (the player's) invades アンバリア with `units`, `change` made to the state first */
   const marchOn = (change: (state: GameState) => GameState = (s) => s) =>
-    startNextBattle(endStrategyPhase(addOrder(change(playing('carta')), draft)))
+    startNextBattle(endStrategyPhase(addOrder(change(stocked(playing('carta'))), draft)))
   const withCity = (state: GameState, cityId: string, patch: Partial<GameState['cities'][string]>): GameState =>
     ({ ...state, cities: { ...state.cities, [cityId]: { ...state.cities[cityId], ...patch } } })
   const sum = (list: readonly ArmyUnit[]) => list.reduce((total, u) => total + u.soldiers, 0)
 
   it('takes the soldiers of each army from its city as the battle starts', () => {
-    const start = playing('carta')
+    const start = stocked(playing('carta'))
     const marching = marchOn()
     const battle = marching.march!.current!
     expect(battle).toMatchObject({ undefended: false, pendingDefense: false })
@@ -664,9 +667,10 @@ describe('soldiers and defense', () => {
     const taken = resolveBattle(marching, battle.id, 'attacker')
     expect(taken.cityOwners[AMBARIA]).toBe('carta')
     expect(taken.lastBattle).toMatchObject({ reason: 'undefended', captives: AMBARIA_KNIGHTS, soldiers: [{ cityId: AMBARIA, soldiers: 500 }] })
-    // The city's soldiers and supplies are the attacker's now, the army's soldiers joining them
+    // The city's soldiers and supplies are the attacker's now, the army's soldiers joining them, and half the supplies they carried
     expect(troops(taken, AMBARIA)).toBe(troops(marching, AMBARIA) + 500)
-    expect(taken.cities[AMBARIA].storedSupplies).toBe(marching.cities[AMBARIA].storedSupplies)
+    // 歩兵 300 × 0.5 + 騎兵 200 × 2 = 550, half of it given back
+    expect(taken.cities[AMBARIA].storedSupplies).toBe(marching.cities[AMBARIA].storedSupplies + 275)
     // Prisoners of the attacker, held in the city
     expect(taken.characters['013']).toEqual({ cityId: AMBARIA, factionId: 'leonis', prisoner: true, capturedTurn: 1 })
     expect(taken.lastBattle?.prisoners.map((p) => p.cityId)).toEqual(AMBARIA_KNIGHTS.map(() => AMBARIA))
@@ -703,7 +707,7 @@ describe('soldiers and defense', () => {
   })
 
   it('without the battlefield\'s report every unit is left as it started', () => {
-    const start = playing('carta')
+    const start = stocked(playing('carta'))
     const marching = marchOn()
     const state = resolveBattle(marching, marching.march!.current!.id, 'defender')
     expect(troops(state, FLUEN)).toBe(troops(start, FLUEN))
@@ -712,7 +716,7 @@ describe('soldiers and defense', () => {
 
   it('a faction the player plays forms the army defending its city', () => {
     // カルタ書院 invades アンバリア of レオニス帝国, the player's
-    let leonis = playing('leonis')
+    let leonis = stocked(playing('leonis'))
     while (leonis.activeFaction !== 'carta') leonis = endFactionTurn(leonis)
     const invaded = startNextBattle(endStrategyPhase(addOrder(leonis, draft)))
     const pending = invaded.march!.current!
@@ -734,6 +738,63 @@ describe('soldiers and defense', () => {
     // 087 stayed out of the army: losing the city, they retreat with the others
     const lost = resolveBattle(defended, pending.id, 'attacker')
     expect(lost.characters['087']).toMatchObject({ cityId: VERSTA, factionId: 'leonis' })
+  })
+})
+
+describe('supplies an invasion carries', () => {
+  // 歩兵 400 × 0.5 + 騎兵 300 × 2 = 800
+  const units: ArmyUnit[] = [{ knightId: '015', unitType: 'infantry', soldiers: 400 }, { knightId: '016', unitType: 'cavalry', soldiers: 300 }]
+  const draft = { factionId: 'carta', from: FLUEN, to: AMBARIA, commander: '015', knights: ['015', '016'], units }
+  const supplies = (state: GameState, cityId: string) => state.cities[cityId].storedSupplies
+  const marchOn = (stored = 2000) => startNextBattle(endStrategyPhase(addOrder(stocked(playing('carta'), stored), draft)))
+
+  it('takes them by unit type, rounded up; a mercenary\'s company takes none', () => {
+    const unit = (unitType: string, soldiers = 100): ArmyUnit => ({ knightId: null, unitType, soldiers })
+    expect(['infantry', 'archer', 'mage', 'cavalry', 'rifleman', 'artillery'].map((type) => armySupplies([unit(type)])))
+      .toEqual([50, 50, 50, 200, 500, 1000])
+    expect(armySupplies([unit('infantry', 15)])).toBe(8)
+    expect(armySupplies(units)).toBe(800)
+    // 028 is a mercenary
+    expect(armySupplies([{ knightId: '028', unitType: 'landsknecht', soldiers: 500 }])).toBe(0)
+  })
+
+  it('needs them in the city, an order keeping them from moves and transports', () => {
+    expect(orderProblem(stocked(playing('carta'), 800), draft)).toBeNull()
+    expect(orderProblem(stocked(playing('carta'), 799), draft)).toBe('物資が足りません')
+    expect(suppliesLeft(addOrder(stocked(playing('carta'), 2000), draft), FLUEN)).toBe(1200)
+  })
+
+  it('takes them from the city as the army sets out', () => {
+    expect(supplies(marchOn(), FLUEN)).toBe(1200)
+  })
+
+  it('gives half of what the units left alive carried to the city taken', () => {
+    // 歩兵 1000 set out with 500; 500 of them left give back 500 × 0.5 × 0.5
+    const order = { ...draft, knights: ['015'], units: [{ knightId: '015', unitType: 'infantry', soldiers: 1000 }] }
+    const marching = startNextBattle(endStrategyPhase(addOrder(stocked(playing('carta'), 2000), order)))
+    expect(supplies(marching, FLUEN)).toBe(1500)
+    const state = resolveBattle(marching, marching.march!.current!.id, 'attacker', [], 'stronghold', [], Math.random, [
+      { side: 'attacker', knightId: '015', soldiers: 500 }, { side: 'defender', knightId: '046', soldiers: 40 },
+    ])
+    expect(state.lastBattle?.supplies).toEqual([{ cityId: AMBARIA, supplies: 125 }])
+    expect(supplies(state, AMBARIA)).toBe(supplies(marching, AMBARIA) + 125)
+    // The defender's army carried none
+    expect(supplies(state, VERSTA)).toBe(supplies(marching, VERSTA))
+  })
+
+  it('gives them back where the units go back or retreat to; those captured or wiped out give nothing', () => {
+    const marching = marchOn()
+    const retreats: BattleRetreat[] = [{ side: 'attacker', knightId: '016', to: FLUEN, captured: false, soldiers: 120 }]
+    const survivors: BattleSurvivor[] = [{ side: 'attacker', knightId: '015', soldiers: 150 }, { side: 'defender', knightId: '046', soldiers: 300 }]
+    const state = resolveBattle(marching, marching.march!.current!.id, 'defender', retreats, 'commanderRetreat', [], Math.random, survivors)
+    // 騎兵 120 × 2 × 0.5 + 歩兵 150 × 0.5 × 0.5 = 157.5
+    expect(supplies(state, FLUEN)).toBe(supplies(marching, FLUEN) + 157)
+
+    const captured = resolveBattle(marching, marching.march!.current!.id, 'defender', [
+      { side: 'attacker', knightId: '016', to: FLUEN, captured: true, soldiers: 120 },
+    ], 'commanderRetreat', [{ side: 'attacker', knightId: '015', captured: false, to: FLUEN }], Math.random, [])
+    expect(captured.lastBattle?.supplies).toEqual([])
+    expect(supplies(captured, FLUEN)).toBe(supplies(marching, FLUEN))
   })
 })
 

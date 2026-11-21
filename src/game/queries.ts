@@ -1,5 +1,5 @@
 import { INDIRECT_UNIT_TYPES, UNIT_TYPE_MAP } from '../data/unitTypes'
-import { MAX_SOLDIERS, MAX_UNITS, defaultUnitType, hasOwnSoldiers, isMercenary, ownSoldiers, unitTypesOf } from './army'
+import { MAX_SOLDIERS, MAX_UNITS, armySupplies, defaultUnitType, hasOwnSoldiers, isMercenary, ownSoldiers, unitTypesOf } from './army'
 import { isSummon } from './summons/character'
 import type {
   ArmyUnit, Battle, BattleSide, CharacterId, CityId, DefenseDraft, FactionId, GameState, InvasionOrder, MoveOrder, Movement, PrisonerOrder, TransportOrder,
@@ -194,10 +194,11 @@ export function soldiersLeft(state: GameState, cityId: CityId): number {
   return (state.cities[cityId]?.troops ?? 0) - citySoldiers(sent) - moved.reduce((sum, o) => sum + o.troops, 0)
 }
 
-/** Supplies of a city not yet sent on a move or a transport this turn */
+/** Supplies of a city not yet taken by an invasion (armySupplies) or sent on a move or a transport this turn */
 export function suppliesLeft(state: GameState, cityId: CityId): number {
+  const sent = state.orders.filter((o) => o.from === cityId).reduce((sum, o) => sum + armySupplies(o.units ?? []), 0)
   const moved = [...state.moveOrders, ...state.transportOrders].filter((o) => o.from === cityId)
-  return (state.cities[cityId]?.storedSupplies ?? 0) - moved.reduce((sum, o) => sum + o.supplies, 0)
+  return (state.cities[cityId]?.storedSupplies ?? 0) - sent - moved.reduce((sum, o) => sum + o.supplies, 0)
 }
 
 /** The governor (領主) of a city: its lord */
@@ -275,7 +276,10 @@ export function orderProblem(state: GameState, draft: Omit<InvasionOrder, 'id'>)
     return `${leader} が出撃するときは軍団長になります`
   }
   if (state.orders.some((o) => o.factionId === factionId && o.from === from && o.to === to)) return 'この目標にはすでに侵攻を予約しています'
-  return draft.units ? unitsProblem(state, knights, draft.units, soldiersLeft(state, from)) : null
+  if (!draft.units) return null
+  const problem = unitsProblem(state, knights, draft.units, soldiersLeft(state, from))
+  if (problem) return problem
+  return armySupplies(draft.units) > suppliesLeft(state, from) ? '物資が足りません' : null
 }
 
 /** Knights who can defend the city of a battle: the defender's knights there (those of invasions called off too) */
