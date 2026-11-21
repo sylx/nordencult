@@ -61,9 +61,11 @@ export interface InvasionScreenProps {
   children?: ReactNode
 }
 
-const MODE_LABELS: Readonly<Record<InvasionScreenMode, { title: (to: string) => string; knights: string; leads: string; confirm: string }>> = {
-  invasion: { title: to => `${to}への侵攻`, knights: '出撃する騎士', leads: 'この侵攻', confirm: '予約' },
-  defense: { title: to => `${to}の防衛`, knights: '防衛する騎士', leads: 'この防衛', confirm: '防衛する' },
+const MODE_LABELS: Readonly<Record<InvasionScreenMode, {
+  title: (to: string) => string; knights: string; leads: string; confirm: string; stays: (city: string) => string
+}>> = {
+  invasion: { title: to => `${to}への侵攻`, knights: '出撃する騎士', leads: 'この侵攻', confirm: '予約', stays: city => `${city}に残る兵` },
+  defense: { title: to => `${to}の防衛`, knights: '防衛する騎士', leads: 'この防衛', confirm: '防衛する', stays: city => `${city}で控える兵` },
 }
 
 /** A unit and its React key (the knight's id, or a serial for the indirect ones) */
@@ -235,6 +237,12 @@ export default function InvasionScreen({
                   <Button size="small" onClick={shareEvenly}>兵を均等に分ける</Button>
                 </span>}
               </header>
+              {/* The soldiers' city: the starting one (defense: the one defended) */}
+              <p className={`norden-invasion-stays ${remaining === 0 ? 'is-empty' : ''}`}>
+                <span className="norden-invasion-stays-label">{labels.stays((mode === 'defense' ? to : from).name)}</span>
+                <b>{remaining.toLocaleString()}</b>
+                <span className="norden-invasion-stays-of">/ {soldierPool.toLocaleString()}</span>
+              </p>
               {!commander
                 ? <p className="norden-window-section-empty norden-invasion-empty">左の一覧から軍団長を選んでください。<br />軍団長が{labels.leads}を率います。</p>
                 : <div className="norden-invasion-units norden-window-scroll">
@@ -355,7 +363,6 @@ export default function InvasionScreen({
           <footer className="norden-invasion-summary">
             <span className="norden-invasion-total">
               兵数 <b>{used.toLocaleString()}</b> / {soldierPool.toLocaleString()}
-              <span className="norden-invasion-remaining">残り {remaining.toLocaleString()}</span>
             </span>
             <span className="norden-invasion-problem" role="status">{problem ?? ''}</span>
             {onCancel && <Button variant="quiet" onClick={onCancel}>やめる</Button>}
