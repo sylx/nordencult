@@ -70,7 +70,7 @@ describe('equipment', () => {
     const state = worn()
     expect(knightView(state, '027').equipment?.slots[1]).toMatchObject({ id: REPAIRED_RIFLE, name: 'ライフル', effects: ['ライフル兵を編成可能'] })
     expect(knightView(endFactionTurn(state), '027').equipment?.unavailableReason).toBe('手番ではありません')
-    expect(knightView(state, '013').equipment?.unavailableReason).toBe('他勢力の騎士です')
+    expect(knightView(state, '013').equipment).toBeUndefined()
     expect(knightView(addOrder(state, { factionId: 'carta', from: FLUEN, to: AMBARIA, commander: '027', knights: ['027'] }), '027').equipment?.unavailableReason)
       .toBe('侵攻予約中は装備を変えられません')
   })

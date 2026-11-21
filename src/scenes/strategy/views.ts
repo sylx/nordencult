@@ -275,13 +275,13 @@ export function knightView(game: GameState, id: string): KnightView {
 }
 
 /**
- * A knight's equipment slots: those serving a faction but mercenaries (prisoners, wanderers and mercenaries have none to show).
- * They change only in the turn of the faction the screens are about, for its own knights
+ * A knight's equipment slots: only for the knights of the faction the screens are about, but mercenaries
+ * (other factions' knights, prisoners, wanderers and mercenaries have none to show). They change only in that faction's turn
  */
 function knightEquipment(game: GameState, id: string): KnightView['equipment'] {
   const character = game.characters[id]
-  if (!character?.factionId || character.prisoner || character.roaming || isMercenary(id) || isSummon(id)) return undefined
-  const problem = character.factionId === viewFaction(game) ? equipmentChangeProblem(game, id) : '他勢力の騎士です'
+  if (character?.factionId !== viewFaction(game) || character.prisoner || character.roaming || isMercenary(id) || isSummon(id)) return undefined
+  const problem = equipmentChangeProblem(game, id)
   return { slots: equipmentOf(game, id).map((item) => item && equippedRelicView(item)), unavailableReason: problem ?? undefined }
 }
 
