@@ -1,20 +1,15 @@
 import type { PersuaderView, PrisonerActionView, PrisonerView, SuccessorCandidateView } from 'norden-ui'
-import { CHARACTER_MAP, CHARACTER_START, type RelationType } from '../../data/character'
+import { CHARACTER_MAP, CHARACTER_START } from '../../data/character'
 import { PERSONALITY_LABELS } from '../../data/characterVoice'
 import { FACTION_MAP } from '../../data/faction'
 import {
   battlesOf, citiesOf, executionDeserters, holderOf, isMercenary, isRuler, isSummon, persuaderProblem, prisonerActionOf, prisonerActionProblem,
-  prisonerMonths, prisonerRecords, prisonersIn, relationTo, stationedIn, successorCandidates, type CharacterId, type CityId, type FactionId,
+  prisonerMonths, prisonerRecords, prisonersIn, RELATION_LABELS, relationTo, stationedIn, successorCandidates, type CharacterId, type CityId, type FactionId,
   type GameState,
 } from '../../game'
 import { factionView, knightView } from './views'
 
 /** The prisoner screen's cards, the persuaders to choose from and the successors of a faction's head, from the game state */
-
-/** What a knight is to another, as the screens say it (父, 兄弟, 親友, ライバル …) */
-export const RELATION_LABELS: Readonly<Record<RelationType, string>> = {
-  father: '父', mother: '母', son: '息子', daughter: '娘', brother: '兄弟', sister: '姉妹', married: '配偶者', best_friend: '親友', rival: 'ライバル',
-}
 
 /** What `other` is to `id`, in words, or undefined */
 const relationLabel = (id: CharacterId, other: CharacterId) => {

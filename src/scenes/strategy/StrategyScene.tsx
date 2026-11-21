@@ -11,11 +11,11 @@ import { GameSettingsWindow } from '../../components/GameSettingsWindow'
 import { FACTION_MAP, factionColor, factionName } from '../../data/faction'
 import { INDIRECT_UNIT_TYPES } from '../../data/unitTypes'
 import {
-  BALANCE, MAX_SOLDIERS, MAX_UNITS, addMoveOrder, addOrder, addPrisonerOrder, addTransportOrder, appointSuccessor, assign, cancelPrisonerOrder, executePrisoner, cancelConstruction, cancelMoveOrder, cancelOrder, cancelTransportOrder,
+  BALANCE, MAX_SOLDIERS, MAX_UNITS, addMoveOrder, addOrder, addPrisonerOrder, addTransportOrder, appointSuccessor, assign, cancelPrisonerOrder, carryOutPrisonerOrder, prisonerOrderStands, cancelConstruction, cancelMoveOrder, cancelOrder, cancelTransportOrder,
   autoSummonName, characterOf, charactersIn, renameProblem, renameSummon, summonRelic, citiesOf, decideInvasion, decideRenewal, defenseKnights, defenseProblem, demolishBuilding, formDefense, resolveBattle, domesticProblem, endFactionTurn,
   dismantleRelic, dismissMercenary, endFactionTurnProblem, equipRelic, relicsOf, unequipRelic, finishEntry, invadeFromProblem, isPlayerFaction, isPlayerTurn, lordChangeProblem, mercenaryCityProblem, mustChooseResearch, requestPapalRepair, researchOf, setResearch,
   moveFromProblem, moveMonths, moveOrderProblem, moveRoute, moveTargets, movementLegs, openInvasionTargets, orderProblem, ownerOf, pauseConstruction, prisonersIn,
-  renewalProblem, runMovements, setAffairsBudget, setOfficers, soldiersLeft, startConstruction, startNextBattle, startRelicProduction, startRelicRepair, stationedIn, suppliesLeft, transportFromProblem,
+  renewalProblem, runMovements, runQueuedPrisonerOrders, setAffairsBudget, setOfficers, soldiersLeft, startConstruction, startNextBattle, startRelicProduction, startRelicRepair, stationedIn, suppliesLeft, transportFromProblem,
   transportOrderProblem, dismissEvent, useGame, viewFaction, type CityId, type DefenseDraft, type FactionId, type GameState, type InvasionOrder,
   type MoveOrder, type TransportOrder,
 } from '../../game'
@@ -361,13 +361,38 @@ export default function StrategyScene() {
     return () => clearTimeout(timer)
   }, [ready, game, update])
 
+  // Progress phase, first: the releases and persuasions of the player's prisoners, one dialogue each (the moves wait for
+  // them). One that cannot be carried out any more is dropped; one whose dialogue the rules stop is carried out without it
+  const nextPrisonerOrder = game.phase === 'march' && !moved ? game.march?.prisonerOrders?.[0] : undefined
+  const talking = useRef<string | null>(null)
+  useEffect(() => {
+    if (!ready || announcing || event || !nextPrisonerOrder || talking.current === nextPrisonerOrder) return
+    const id = nextPrisonerOrder
+    const carryOut = () => update((s) => (s.march?.prisonerOrders?.[0] === id ? carryOutPrisonerOrder(s, id).state : s))
+    const order = game.prisonerOrders.find((o) => o.id === id)
+    if (!order || !prisonerOrderStands(game, order)) {
+      carryOut()
+      return
+    }
+    talking.current = id
+    playDialogue(order.kind === 'release' ? 'releasePrisoner' : 'persuadePrisoner', { prisoner: order.prisoner })
+      .catch((error: unknown) => {
+        console.warn('捕虜の会話を出せません', error)
+        return false
+      })
+      .then((played) => {
+        talking.current = null
+        if (!played) carryOut()
+      })
+  }, [ready, announcing, event, nextPrisonerOrder, game, update])
+
   // Progress phase: every faction's moves and transports go a month's way along the roads (an envoy riding alone), then they are made
   useEffect(() => {
-    if (!map || game.phase !== 'march' || moved || announcing) return
+    if (!map || game.phase !== 'march' || moved || announcing || nextPrisonerOrder) return
     let timer = 0
     const marching = new Set<string>()
     const finish = (pause = ARRIVAL_PAUSE_MS) => {
-      timer = window.setTimeout(() => update((s) => (s.phase === 'march' && s.march && !s.march.moved ? runMovements(s) : s)), pause)
+      timer = window.setTimeout(() => update((s) => (s.phase === 'march' && s.march && !s.march.moved ? runMovements(runQueuedPrisonerOrders(s)) : s)), pause)
     }
     const unsubscribe = map.onMarchArrive((marchId) => {
       if (marching.delete(marchId) && marching.size === 0) finish()
@@ -389,7 +414,7 @@ export default function StrategyScene() {
       clearTimeout(timer)
       for (const leg of legs) map.stopMarch(`move:${leg.id}`)
     }
-  }, [map, game.phase, moved, announcing, legs, update])
+  }, [map, game.phase, moved, announcing, nextPrisonerOrder, legs, update])
 
   // Progress phase, after the moves: take the next order (or start the next turn when none is left)
   const waiting = Boolean(battle || entry || decision || event)
@@ -627,7 +652,7 @@ export default function StrategyScene() {
               const ordered = s.prisonerOrders.find((o) => o.prisoner === id)
               return ordered ? cancelPrisonerOrder(s, ordered.id) : s
             })}
-            onExecute={(id) => update((s) => executePrisoner(s, id))}
+            onExecute={(id) => void playDialogue('executePrisoner', { prisoner: id })}
             onClose={nav.pop} />
         ),
         domestic: ({ cityId }) => (

@@ -1,0 +1,78 @@
+{
+  "$schema": "../../norden-dialogue/script.schema.json",
+  "title": "捕虜の処断",
+  "params": { "prisoner": "character", "city": "city", "faction": "string", "mourner": "character", "deserter": "character" },
+  "blocks": {
+    "execution": [
+      { "bg": "execution_ground", "fx": "fade" },
+      { "bgm": "fallen-requiem" },
+      { "narrate": "{city.name}の刑場。{prisoner.name}が引き出された。" },
+      { "dim": 0.45 },
+      { "show": "$prisoner", "at": "center" },
+      { "say": "$prisoner", "text": ["……これまでか。", "悔いは無い。やるがいい。"],
+        "tones": {
+          "noble_male": ["……騎士として、最期まで誇りを失わずに逝こう。", "我が主に、栄光あれ。"],
+          "earnest_youth": ["……ここまで、なんですね。", "みんな……ごめん。"],
+          "wild_berserker": ["ハッ、さっさとやれよ！", "あの世で待ってるぜ。てめぇらもすぐに来いよ！"],
+          "veteran_soldier": ["……長く生きすぎたかのう。", "ワシの首など、くれてやるわい。"],
+          "cool_tactician": ["……最後の一手を誤ったか。", "まあいい。盤上から降りるとしよう。"],
+          "fanatic_zealot": ["……我が血は呪いとなり、汝らに降りかかろう。", "覚えておけ。"],
+          "valkyrie_female": ["……目隠しは要らない。", "最期まで、前を向いていたい。"],
+          "noble_lady": ["……取り乱したりはいたしませんわ。", "どうぞ、おやりなさい。"],
+          "tomboy_warrior": ["……ちぇっ、ここまでか。", "でも、泣いたりしないからね。"],
+          "cool_female": ["……そうか。", "……やれ。"],
+          "sisterly_veteran": ["……あの子たちのこと、頼んだよ。", "アタシは、先に行ってるさ。"],
+          "polite_female": ["……覚悟は、できています。", "皆さん、どうかお元気で。"],
+          "bokukko_female": ["……そっか、ここまでなんだね。", "……みんな、ありがとう。"]
+        } },
+      { "fade": "out", "ms": 800 },
+      { "hide": "$prisoner", "fx": "none" },
+      { "flash": "red" },
+      { "narrate": "{prisoner.name}は、{faction}の手で処断された。" },
+      { "fade": "in", "ms": 800 }
+    ],
+    "lament": [
+      { "narrate": "その報せは、{mourner.name}のもとにも届いた。" },
+      { "show": "$mourner", "at": "center", "fx": "fade" },
+      { "say": "$mourner", "text": ["……なぜだ……！", "{faction}……この恨み、決して忘れはしない。"],
+        "tones": {
+          "noble_male": ["……馬鹿な……！", "{faction}……騎士の名にかけて、この報いは必ず受けさせる。"],
+          "earnest_youth": ["……そんな……嘘だ……！", "{faction}……僕は、絶対に許さない。"],
+          "wild_berserker": ["……ふざけんじゃねぇ……！", "{faction}の連中、一人残らず叩き斬ってやる！"],
+          "veteran_soldier": ["……なんということじゃ……。", "{faction}め……この老骨、最後の力を振り絞ってでも、報いを受けさせてくれるわ。"],
+          "cool_tactician": ["……そうか。", "{faction}……君たちは、最も愚かな一手を打った。後悔させてやる。"],
+          "fanatic_zealot": ["……我から、奪ったか。", "{faction}よ……汝らの全てを、闇に沈めてくれよう。"],
+          "valkyrie_female": ["……っ……！", "{faction}……この剣に誓って、必ず仇を討つ。"],
+          "noble_lady": ["……そんな……あんまりですわ……。", "{faction}……決して、許しません。"],
+          "tomboy_warrior": ["……うそ……うそでしょ……！", "{faction}……絶対、絶対に許さないから！"],
+          "cool_female": ["……。", "{faction}……許さない。"],
+          "sisterly_veteran": ["……なんてこったい……。", "{faction}……この仇は、アタシが必ず取るよ。"],
+          "polite_female": ["……そんな……。", "{faction}……この悲しみ、決して忘れません。"],
+          "bokukko_female": ["……うそ、だよね……？", "{faction}……僕、絶対に許さないよ。"]
+        } },
+      { "hide": "$mourner", "fx": "fade" }
+    ],
+    "desert": [
+      { "narrate": "その場に居合わせた{deserter.name}は、顔色を変えた。" },
+      { "show": "$deserter", "at": "center", "fx": "fade" },
+      { "say": "$deserter", "text": ["……{prisoner.name}を、よくも。", "もはや{faction}に仕えることはできぬ。去らせてもらう。"],
+        "tones": {
+          "noble_male": ["……{prisoner.name}を手にかけるとは。", "もはや{faction}に捧げる剣は無い。これにて暇をいただく。"],
+          "earnest_youth": ["……どうして、{prisoner.name}を……。", "もう、{faction}にはいられません。失礼します。"],
+          "wild_berserker": ["……てめぇら、{prisoner.name}をやりやがったな。", "こんな所にいられるか。俺は出ていくぜ！"],
+          "veteran_soldier": ["……{prisoner.name}を斬ったか。", "ワシはもう、{faction}には仕えられん。去らせてもらうぞ。"],
+          "cool_tactician": ["……{prisoner.name}を処断するとは、愚策だな。", "これ以上、君たちに付き合う理由は無くなった。失礼する。"],
+          "fanatic_zealot": ["……{prisoner.name}の血を流したか。", "我はもはや汝らの刃にはならぬ。去る。"],
+          "valkyrie_female": ["……{prisoner.name}を……。", "もう、{faction}のために剣は振るえない。去らせてもらう。"],
+          "noble_lady": ["……{prisoner.name}を、よくも……。", "もう、ここにはいられませんわ。失礼いたします。"],
+          "tomboy_warrior": ["……{prisoner.name}を、よくも！", "アタシ、もうこんな所にいられないよ！"],
+          "cool_female": ["……{prisoner.name}を。", "……去る。"],
+          "sisterly_veteran": ["……{prisoner.name}を、よくもまあ。", "アタシはもう、{faction}にはいられないね。じゃあね。"],
+          "polite_female": ["……{prisoner.name}を、なぜ……。", "申し訳ありませんが、もう{faction}にお仕えすることはできません。"],
+          "bokukko_female": ["……{prisoner.name}を、どうして……。", "僕、もうここにはいられないよ。さよなら。"]
+        } },
+      { "hide": "$deserter", "fx": "fade" },
+      { "narrate": "{deserter.name}は、{faction}を出奔した。" }
+    ]
+  }
+}

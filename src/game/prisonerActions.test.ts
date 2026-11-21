@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { CHARACTER_MAP, type Relation } from '../data/character'
 import {
-  addMoveOrder, addOrder, addPrisonerOrder, appointSuccessor, assign, availablePrisoners, awayReason, cancelPrisonerOrder, chooseSuccessor, citiesOf,
+  addMoveOrder, addOrder, addPrisonerOrder, appointSuccessor, assign, availablePrisoners, awayReason, cancelPrisonerOrder, carryOutPrisonerOrder, chooseSuccessor, citiesOf,
   debugExecute, debugImprison, debugSetPrisonerMonths, endFactionTurn, endFactionTurnProblem, engagementOf, escapeChance, executePrisoner,
   executionDeserters, executionGrudges, GameRuleError, governorOf, invasionTargets, isRuler, moveOrderProblem, orderProblem, persuadeChance, persuadeFactors,
-  persuaderProblem, persuaders, prisonerActionProblem, prisonerMonths, prisonerRecords, prisonersIn, relicsOf, rulerOf, runPrisonerOrders,
-  settleSuccessions, startNextBattle, successorCandidates, successorProblem, wanderer, type GameState,
+  persuaderProblem, persuaders, prisonerActionProblem, prisonerMonths, prisonerOrderStands, prisonerRecords, prisonersIn, relicsOf, rulerOf, runPrisonerOrders,
+  createInitialState, settleSuccessions, startNextBattle, successorCandidates, successorProblem, wanderer, type GameState,
 } from '.'
 import { playing } from './testing'
 
@@ -18,8 +18,6 @@ const CLARIS = '015'
 
 const never = () => 0.999
 const always = () => 0
-/** Draws `values` in turn, then `rest` */
-const drawing = (values: number[], rest = 0.999) => () => values.shift() ?? rest
 
 function endStrategyPhase(state: GameState, random = never): GameState {
   while (state.phase === 'strategy') state = endFactionTurn(state, random)
@@ -160,9 +158,43 @@ describe('the chance of winning a prisoner over', () => {
 })
 
 describe('the releases and persuasions as the progress phase starts', () => {
+  /** The progress phase with the order of `state` carried out (its dialogue) */
+  const carriedOut = (state: GameState, random = never) => {
+    const marching = endStrategyPhase(state, random)
+    return carryOutPrisonerOrder(marching, state.prisonerOrders[0].id, random)
+  }
+
+  it('of a faction the player plays are queued for their dialogues, releases first, and carried out before the moves when left', () => {
+    let state = addPrisonerOrder(holdingClaris(), { kind: 'persuade', factionId: 'leonis', prisoner: CLARIS, persuader: '013' })
+    state = addPrisonerOrder(debugImprison(state, '016', AMBARIA), { kind: 'release', factionId: 'leonis', prisoner: '016' })
+    const [persuasion, release] = state.prisonerOrders.map((o) => o.id)
+    const marching = endStrategyPhase(state, always)
+    expect(marching.march?.prisonerOrders).toEqual([release, persuasion])
+    expect(marching.characters[CLARIS]).toMatchObject({ prisoner: true })
+    expect(marching.characters['016']).toMatchObject({ prisoner: true })
+    // Left, they are carried out as the moves are made
+    const moved = startNextBattle(marching, always)
+    expect(moved.characters[CLARIS]).toEqual({ cityId: AMBARIA, factionId: 'leonis' })
+    expect(moved.characters['016']).toMatchObject({ factionId: 'carta' })
+    expect(moved.characters['016'].prisoner).toBeUndefined()
+  })
+
+  it('of a faction not the player\'s are carried out at once', () => {
+    // レオニス帝国 plays its turn as the CPU (it plays first)
+    let state = createInitialState(['carta'])
+    while (state.activeFaction !== 'leonis') state = endFactionTurn(state)
+    state = debugImprison(state, CLARIS, AMBARIA)
+    state = addPrisonerOrder(state, { kind: 'persuade', factionId: 'leonis', prisoner: CLARIS, persuader: '013' })
+    const marching = endStrategyPhase(state, always)
+    expect(marching.march?.prisonerOrders).toEqual([])
+    expect(marching.characters[CLARIS]).toEqual({ cityId: AMBARIA, factionId: 'leonis' })
+  })
+
   it('a prisoner released rides home alone, as one escaping does, and it is kept in the chronicle', () => {
     const state = addPrisonerOrder(holdingClaris(), { kind: 'release', factionId: 'leonis', prisoner: CLARIS })
-    const marching = endStrategyPhase(state)
+    const { state: marching, outcome } = carriedOut(state)
+    expect(outcome).toBe('released')
+    expect(marching.march?.prisonerOrders).toEqual([])
     expect(marching.characters[CLARIS]).toEqual({ cityId: null, factionId: 'carta' })
     expect(marching.movements).toContainEqual(expect.objectContaining({
       kind: 'escape', released: true, factionId: 'carta', from: AMBARIA, to: FLUEN, knights: [CLARIS], solo: true,
@@ -177,25 +209,40 @@ describe('the releases and persuasions as the progress phase starts', () => {
   it('a prisoner whose faction has fallen, released, wanders from where they were held', () => {
     let state = holdingClaris()
     state = { ...state, characters: { ...state.characters, [CLARIS]: { ...state.characters[CLARIS], factionId: null } } }
-    const marching = endStrategyPhase(addPrisonerOrder(state, { kind: 'release', factionId: 'leonis', prisoner: CLARIS }))
+    const { state: marching, outcome } = carriedOut(addPrisonerOrder(state, { kind: 'release', factionId: 'leonis', prisoner: CLARIS }))
+    expect(outcome).toBe('wandering')
     expect(marching.characters[CLARIS]).toEqual(wanderer(AMBARIA))
   })
 
   it('a persuasion winning them over makes them serve the faction in that city; failing, they stay, and do not escape that turn', () => {
     const state = addPrisonerOrder(holdingClaris(), { kind: 'persuade', factionId: 'leonis', prisoner: CLARIS, persuader: '013' })
-    const won = endStrategyPhase(state, always)
-    expect(won.characters[CLARIS]).toEqual({ cityId: AMBARIA, factionId: 'leonis' })
-    expect(prisonerRecords(won)).toEqual([
+    const won = carriedOut(state, always)
+    expect(won.outcome).toBe('recruited')
+    expect(won.state.characters[CLARIS]).toEqual({ cityId: AMBARIA, factionId: 'leonis' })
+    expect(prisonerRecords(won.state)).toEqual([
       { turn: 1, kind: 'recruited', prisoner: CLARIS, by: 'leonis', cityId: AMBARIA, from: 'carta', months: 1, persuader: '013' },
     ])
-    // The draw is the persuasion's, then the escapes' (0: she would escape)
-    const failed = endStrategyPhase(state, drawing([0.999], 0))
-    expect(failed.characters[CLARIS]).toMatchObject({ cityId: AMBARIA, factionId: 'carta', prisoner: true })
-    expect(prisonerRecords(failed)).toEqual([])
+    // The escapes draw 0 (she would escape), then the persuasion fails
+    const marching = endStrategyPhase(state, always)
+    const failed = carryOutPrisonerOrder(marching, state.prisonerOrders[0].id, never)
+    expect(failed.outcome).toBe('refused')
+    expect(failed.state.characters[CLARIS]).toMatchObject({ cityId: AMBARIA, factionId: 'carta', prisoner: true })
+    expect(prisonerRecords(failed.state)).toEqual([])
     // The next turn she can be persuaded again
     const later = nextTurn(state, never)
     expect(later.prisonerOrders).toEqual([])
     expect(prisonerActionProblem(later, CLARIS, 'persuade')).toBeNull()
+  })
+
+  it('is void once it cannot be carried out: the persuader gone from the city', () => {
+    const state = addPrisonerOrder(holdingClaris(), { kind: 'persuade', factionId: 'leonis', prisoner: CLARIS, persuader: '013' })
+    const marching = endStrategyPhase(state)
+    const gone = { ...marching, characters: { ...marching.characters, '013': { ...marching.characters['013'], cityId: 'P005' } } }
+    expect(prisonerOrderStands(gone, state.prisonerOrders[0])).toBe(false)
+    const { state: after, outcome } = carryOutPrisonerOrder(gone, state.prisonerOrders[0].id, always)
+    expect(outcome).toBe('void')
+    expect(after.characters[CLARIS]).toMatchObject({ prisoner: true })
+    expect(after.march?.prisonerOrders).toEqual([])
   })
 
   it('draws at the persuasion\'s chance', () => {

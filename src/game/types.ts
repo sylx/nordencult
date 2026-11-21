@@ -599,6 +599,12 @@ export interface MarchState {
   decision: string | null
   /** Orders whose faction chose to go on */
   confirmed: readonly string[]
+  /**
+   * The releases and persuasions of prisoners of the factions the player plays (PrisonerOrder ids), releases first,
+   * still to be carried out each in its dialogue before the moves (carryOutPrisonerOrder); omitted: none (a save
+   * made before them)
+   */
+  prisonerOrders?: readonly string[]
 }
 
 /** An invasion's army marching into a city of its own faction (taken by another of its invasions), as a move does */

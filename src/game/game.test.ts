@@ -142,7 +142,7 @@ describe('turns', () => {
     expect(state.phase).toBe('march')
     expect(state.activeFaction).toBeNull()
     expect(state.march).toEqual({
-      moved: false, queue: [], owners: state.cityOwners, current: null, entry: null, decision: null, confirmed: [],
+      moved: false, queue: [], owners: state.cityOwners, current: null, entry: null, decision: null, confirmed: [], prisonerOrders: [],
     })
   })
 

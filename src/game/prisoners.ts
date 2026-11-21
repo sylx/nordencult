@@ -239,44 +239,79 @@ function recordOf(state: GameState, prisoner: CharacterId): Omit<PrisonerRecord,
 }
 
 /**
- * The releases and persuasions ordered this turn, in the order they were made, as the progress phase starts (before
- * the escapes): each only while the prisoner is still held in a city of the faction that ordered it.
+ * What came of a release or a persuasion carried out: the prisoner rode off home (released) or, their faction fallen,
+ * wanders (wandering); they were won over (recruited) or not (refused); or it could not be carried out any more (void)
+ */
+export type PrisonerOrderOutcome = 'released' | 'wandering' | 'recruited' | 'refused' | 'void'
+
+/**
+ * Whether a release or a persuasion ordered can still be carried out: the prisoner still held in a city of the faction
+ * that ordered it (and not being taken away), and for a persuasion the persuader still serving in that city and there
+ */
+export function prisonerOrderStands(state: GameState, order: PrisonerOrder): boolean {
+  const character = state.characters[order.prisoner]
+  if (!character?.prisoner || holderOf(state, order.prisoner) !== order.factionId || prisonerMovementOf(state, order.prisoner)) return false
+  if (order.kind === 'release') return true
+  const persuader = state.characters[order.persuader]
+  return Boolean(persuader && !persuader.prisoner && persuader.factionId === order.factionId && persuader.cityId === character.cityId && !movementOf(state, order.persuader))
+}
+
+/**
+ * Carries out a release or a persuasion ordered this turn (prisonerOrderStands; one that cannot be is void), and takes
+ * it off the progress phase's queue (MarchState.prisonerOrders):
  * - A prisoner released rides alone to the nearest city of their faction, as one escaping does (escapeOf, `released`:
  *   nobody captures them on the way); one whose faction has fallen wanders (放浪) from where they were held.
- * - A persuasion, while the persuader still serves in that city and is there, wins the prisoner over at persuadeChance:
- *   they serve the faction in that city. Failing, nothing happens: they stay a prisoner (they may be persuaded again).
- * Both are kept in the chronicle (a persuasion failing is not). The orders stay until the turn ends (the prisoners
+ * - A persuasion wins the prisoner over at persuadeChance (one draw of `random`): they serve the faction in that city.
+ *   Failing, nothing happens: they stay a prisoner (they may be persuaded again).
+ * Both are kept in the chronicle (a persuasion failing is not). The order stays until the turn ends (the prisoners
  * persuaded in vain do not escape: escapeChance)
  */
-export function runPrisonerOrders(state: GameState, random: () => number = Math.random): GameState {
-  let next = state
-  for (const order of state.prisonerOrders) {
-    const character = next.characters[order.prisoner]
-    if (!character?.prisoner || holderOf(next, order.prisoner) !== order.factionId || prisonerMovementOf(next, order.prisoner)) continue
-    const cityId = character.cityId!
-    if (order.kind === 'release') {
-      const record: PrisonerRecord = { ...recordOf(next, order.prisoner), kind: 'released' }
-      const escape = escapeOf(next, order.prisoner, cityId, `escape-${next.serial}`, true)
-      next = {
+export function carryOutPrisonerOrder(state: GameState, orderId: string, random: () => number = Math.random): { state: GameState; outcome: PrisonerOrderOutcome } {
+  const order = state.prisonerOrders.find((o) => o.id === orderId)
+  const next = state.march?.prisonerOrders?.includes(orderId)
+    ? { ...state, march: { ...state.march, prisonerOrders: state.march.prisonerOrders.filter((id) => id !== orderId) } }
+    : state
+  if (!order || !prisonerOrderStands(next, order)) return { state: next, outcome: 'void' }
+  const cityId = next.characters[order.prisoner].cityId!
+  if (order.kind === 'release') {
+    const record: PrisonerRecord = { ...recordOf(next, order.prisoner), kind: 'released' }
+    const escape = escapeOf(next, order.prisoner, cityId, `escape-${next.serial}`, true)
+    return {
+      state: {
         ...next,
         characters: { ...next.characters, [order.prisoner]: escape.character },
         movements: escape.movement ? [...next.movements, escape.movement] : next.movements,
         chronicle: withPrisonerRecord(next.chronicle, record),
         serial: next.serial + 1,
-      }
-      continue
+      },
+      outcome: escape.movement ? 'released' : 'wandering',
     }
-    const persuader = next.characters[order.persuader]
-    if (!persuader || persuader.prisoner || persuader.factionId !== order.factionId || persuader.cityId !== cityId || movementOf(next, order.persuader)) continue
-    if (random() >= persuadeChance(next, order.prisoner, order.persuader)) continue
-    const record: PrisonerRecord = { ...recordOf(next, order.prisoner), kind: 'recruited', persuader: order.persuader }
-    next = {
+  }
+  if (random() >= persuadeChance(next, order.prisoner, order.persuader)) return { state: next, outcome: 'refused' }
+  const record: PrisonerRecord = { ...recordOf(next, order.prisoner), kind: 'recruited', persuader: order.persuader }
+  return {
+    state: {
       ...next,
       characters: { ...next.characters, [order.prisoner]: { cityId, factionId: order.factionId } },
       chronicle: withPrisonerRecord(next.chronicle, record),
-    }
+    },
+    outcome: 'recruited',
   }
-  return next
+}
+
+/**
+ * The releases and persuasions ordered this turn that `which` picks (all when omitted), in the order they were made
+ * (carryOutPrisonerOrder): those of the factions not the player's as the progress phase starts; those of a faction
+ * the player plays are queued for their dialogues (MarchState.prisonerOrders), and any left of them before the moves
+ */
+export function runPrisonerOrders(state: GameState, random: () => number = Math.random, which: (order: PrisonerOrder) => boolean = () => true): GameState {
+  return state.prisonerOrders.filter(which).reduce((next, order) => carryOutPrisonerOrder(next, order.id, random).state, state)
+}
+
+/** The releases and persuasions still queued for their dialogues in the progress phase, carried out without them (before its moves) */
+export function runQueuedPrisonerOrders(state: GameState, random: () => number = Math.random): GameState {
+  const queued = state.march?.prisonerOrders ?? []
+  return queued.reduce((next, id) => carryOutPrisonerOrder(next, id, random).state, state)
 }
 
 /**

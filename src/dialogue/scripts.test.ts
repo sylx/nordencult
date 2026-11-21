@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ScriptedPlayer, applyLayers, explorePaths, layerCombinations, formatReview, formatScript, reviewCells, validateScript, type AnyScene, type Review } from 'norden-dialogue'
-import { CHARACTER_LIST } from '../data/character'
+import { CHARACTER_LIST, CHARACTER_MAP, type Relation } from '../data/character'
 import { contractPrice, dealingsOf, debugSetGold, debugSetStanding, flagOf, hireProblem, withDealing, type GameState } from '../game'
 import { createInitialState } from '../game/setup'
 import { playing } from '../game/testing'
@@ -43,6 +43,21 @@ describe('the dialogue scripts', () => {
       expect(TEXTS[id]).toBe(formatScript(script))
     })
   }
+
+  // The persuasion's situations take related knights from the character data: a married pair and rivals for it to find
+  // (the data has none yet), taken back after
+  const kept = new Map<string, Relation[] | undefined>()
+  beforeAll(() => {
+    for (const [a, relation, b] of [['013', 'married', '046'], ['027', 'rival', '087']] as const) {
+      for (const [id, other] of [[a, b], [b, a]]) {
+        if (!kept.has(id)) kept.set(id, CHARACTER_MAP[id].relations)
+        ;(CHARACTER_MAP[id] as { relations?: Relation[] }).relations = [...CHARACTER_MAP[id].relations ?? [], { relation, characterId: other }]
+      }
+    }
+  })
+  afterAll(() => {
+    for (const [id, relations] of kept) (CHARACTER_MAP[id] as { relations?: Relation[] }).relations = relations
+  })
 
   for (const [id, scene] of Object.entries(SCENES) as [string, AnyScene<GameState>][]) {
     it(`${id}: its situations, with the layers over them, reach every block, from the state the editor starts with`, async () => {

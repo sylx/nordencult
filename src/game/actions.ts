@@ -8,7 +8,7 @@ import { GameRuleError } from './errors'
 import { endContract, withDealing, withStanding } from './mercenaries/mercenaries'
 import { destroyFaction } from './fall'
 import { runMovements } from './movement'
-import { runEscapes, runPrisonerOrders } from './prisoners'
+import { runEscapes, runPrisonerOrders, runQueuedPrisonerOrders } from './prisoners'
 import { mustChooseResearch } from './research/research'
 import { settleSuccessions } from './succession'
 import {
@@ -19,7 +19,7 @@ import { rejoinCity, runRoaming, wanderer } from './roaming'
 import type {
   ArmyUnit, Battle, BattleEndReason, BattleReport, BattleRetreat, BattleSide, BattleSurvivor, BattleWinner, BattleWipeout, CharacterId,
   CharacterMove, CharacterState, Chronicle, CityId, CityState, DefenseDraft, Entry, GameState, GovernorAppointment, Imprisonment,
-  InvasionOrder, MercenaryState, SoldierReturn,
+  InvasionOrder, MercenaryState, PrisonerOrder, SoldierReturn,
 } from './types'
 import { withoutRelicItem } from './relics/box'
 import { releaseEquipment } from './relics/equipment'
@@ -66,8 +66,10 @@ export function endFactionTurnProblem(state: GameState): string | null {
  * after the last one the progress phase (進行フェーズ, 'march') starts with every
  * order queued in the factions' turn order (by 国力), each faction's in the order they were made.
  * Its moves come first (the move part: runMovements), then the invasions one by one (the invasion part).
- * As it starts the releases and persuasions of prisoners ordered are carried out (runPrisonerOrders), then the
- * prisoners may escape (runEscapes), riding off in its moves, and those serving nobody go on (runRoaming).
+ * As it starts the releases and persuasions of prisoners ordered by the factions not the player's are carried out
+ * (runPrisonerOrders); those of the player's are queued (MarchState.prisonerOrders), each carried out in its dialogue
+ * before the moves (or, left, as the moves are made). Then the prisoners may escape (runEscapes; not those ordered
+ * released or persuaded), riding off in its moves, and those serving nobody go on (runRoaming).
  */
 export function endFactionTurn(state: GameState, random: () => number = Math.random): GameState {
   const problem = endFactionTurnProblem(state)
@@ -78,9 +80,13 @@ export function endFactionTurn(state: GameState, random: () => number = Math.ran
   const rank = (factionId: string) => order.indexOf(factionId)
   // Stable sort: one faction's orders keep the order they were made in
   const queue = [...state.orders].sort((a, b) => rank(a.factionId) - rank(b.factionId)).map((o) => o.id)
+  // The player's releases and persuasions are carried out each in its dialogue, releases first; the others' at once
+  const played = (order: PrisonerOrder) => isPlayerFaction(state, order.factionId)
+  const prisonerOrders = [...state.prisonerOrders.filter((o) => played(o) && o.kind === 'release'), ...state.prisonerOrders.filter((o) => played(o) && o.kind === 'persuade')]
+    .map((o) => o.id)
   return {
-    ...runRoaming(runEscapes(runPrisonerOrders(state, random), random), random), phase: 'march', activeFaction: null,
-    march: { moved: false, queue, owners: state.cityOwners, current: null, entry: null, decision: null, confirmed: [] },
+    ...runRoaming(runEscapes(runPrisonerOrders(state, random, (o) => !played(o)), random), random), phase: 'march', activeFaction: null,
+    march: { moved: false, queue, owners: state.cityOwners, current: null, entry: null, decision: null, confirmed: [], prisonerOrders },
   }
 }
 
@@ -108,7 +114,8 @@ export function endFactionTurn(state: GameState, random: () => number = Math.ran
 export function startNextBattle(state: GameState, random: () => number = Math.random): GameState {
   if (state.phase !== 'march' || !state.march) throw new GameRuleError('進行フェーズではありません')
   if (state.march.current || state.march.entry || state.march.decision) return state
-  if (!state.march.moved) state = runMovements(state, random)
+  // The releases and persuasions not carried out in their dialogues are, before the moves
+  if (!state.march.moved) state = runMovements(runQueuedPrisonerOrders(state, random), random)
   const march = state.march!
   const queue = [...march.queue]
   for (let id = queue.shift(); id !== undefined; id = queue.shift()) {

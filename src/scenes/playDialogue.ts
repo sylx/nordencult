@@ -1,7 +1,7 @@
 import type { DialogueId, DialogueInput } from '../dialogue'
 
 /** What DialogueLayer plays a scene with; null while it is not there */
-type Start = (id: DialogueId, input: DialogueInput<DialogueId>) => Promise<boolean>
+type Start = <K extends DialogueId>(id: K, input: DialogueInput<K>) => Promise<boolean>
 
 let start: Start | null = null
 

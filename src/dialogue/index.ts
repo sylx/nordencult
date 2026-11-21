@@ -2,8 +2,11 @@ import { runScene, type AnyScene, type DialogueProviders, type InputOf, type Run
 import type { GameState } from '../game'
 import { DIALOGUE_AUDIO } from './audio'
 import { CAST } from './cast'
+import { executePrisonerScene } from './executePrisoner'
 import { hireMercenaryScene } from './hireMercenary'
 import { PANELS } from './panels'
+import { persuadePrisonerScene } from './persuadePrisoner'
+import { releasePrisonerScene } from './releasePrisoner'
 import { travelingMerchantScene } from './travelingMerchant'
 
 /**
@@ -13,6 +16,9 @@ import { travelingMerchantScene } from './travelingMerchant'
 export const SCENES = {
   hireMercenary: hireMercenaryScene,
   travelingMerchant: travelingMerchantScene,
+  releasePrisoner: releasePrisonerScene,
+  persuadePrisoner: persuadePrisonerScene,
+  executePrisoner: executePrisonerScene,
 } satisfies Record<string, AnyScene<GameState>>
 
 export type DialogueId = keyof typeof SCENES
