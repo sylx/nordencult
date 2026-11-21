@@ -534,8 +534,8 @@ export default function StrategyScene() {
     state.domestic = domestic ? { disabled: true, reason: domestic } : {}
     const mercenary = playerTurn ? mercenaryCityProblem(game, cityId) : '手番ではありません'
     state.mercenary = mercenary ? { disabled: true, reason: mercenary } : {}
-    // A city holding nobody opens it too: the screen says so
-    state.prisoner = playerTurn ? {} : { disabled: true, reason: '手番ではありません' }
+    const prisoner = !playerTurn ? '手番ではありません' : prisonersIn(game, cityId).length === 0 ? '捕虜がいません' : null
+    state.prisoner = prisoner ? { disabled: true, reason: prisoner } : {}
     state.tech = playerTurn ? {} : { disabled: true, reason: '手番ではありません' }
     state.relic = state.tech
     if (playerTurn && ownerOf(game, cityId) !== faction) for (const id of OWN_CITY_COMMAND_IDS) state[id] = OTHER_FACTION_CITY
