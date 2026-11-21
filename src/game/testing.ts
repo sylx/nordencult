@@ -1,6 +1,7 @@
 import { endFactionTurn } from './actions'
+import { addPrisonerOrder, carryOutPrisonerOrder } from './prisoners'
 import { createInitialState } from './setup'
-import type { FactionId, GameState } from './types'
+import type { CharacterId, FactionId, GameState } from './types'
 
 /** For tests: turn 1 with the player playing `factions`, in the strategy phase of the first of them */
 export function playing(...factions: FactionId[]): GameState {
@@ -11,3 +12,12 @@ export function playing(...factions: FactionId[]): GameState {
 
 /** A state with no summoned unit, for what looks a character up in the summons only */
 export const NO_SUMMONS: Pick<GameState, 'summons'> = { summons: {} }
+
+/**
+ * For tests: the active faction orders the execution of a prisoner it holds (addPrisonerOrder) and it is carried out
+ * at once (carryOutPrisonerOrder), as it is when the progress phase starts
+ */
+export function executing(state: GameState, prisoner: CharacterId, random: () => number = Math.random): GameState {
+  const ordered = addPrisonerOrder(state, { kind: 'execute', factionId: state.activeFaction ?? '', prisoner })
+  return carryOutPrisonerOrder(ordered, ordered.prisonerOrders.at(-1)!.id, random).state
+}

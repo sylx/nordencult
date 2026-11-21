@@ -54,6 +54,9 @@ const SCALE_LABELS: Readonly<Record<PlaceType, string>> = {
 
 const PHASE_LABELS = { strategy: '戦略フェーズ', march: '進行フェーズ' } as const
 
+/** On a prisoner's card, what was ordered for them this turn */
+const PRISONER_ORDER_SUBTITLES = { release: '解放予約中', persuade: '登用予約中', execute: '処断予約中' } as const
+
 /** The pictures of the tiers on the map: 小さな町, 大きな街, 大都市 */
 const TIER_PLACE_TYPES: Readonly<Record<CityTier, PlaceType>> = { 1: 'town', 2: 'city', 3: 'metropolice' }
 
@@ -237,7 +240,7 @@ export function knightView(game: GameState, id: string): KnightView {
     subtitle: [
       CHARACTER_TYPE_LABELS[character.type],
       ...(prisoner ? ['捕虜'] : []),
-      ...(prisonerAction ? [prisonerAction.kind === 'release' ? '解放予約中' : '登用予約中'] : []),
+      ...(prisonerAction ? [PRISONER_ORDER_SUBTITLES[prisonerAction.kind]] : []),
       ...(carriedOrder ? [`${cityName(carriedOrder.to)}へ移送予約中`] : []),
       ...(carried ? [`${cityName(carried.to)}へ移送中`] : []),
       ...(headOf ? [`${headOf.name}${headOf.patriarchLabel}`] : []),

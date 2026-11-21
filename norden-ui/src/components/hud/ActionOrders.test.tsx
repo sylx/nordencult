@@ -34,6 +34,18 @@ describe('ActionOrders', () => {
     expect(onCancel).toHaveBeenCalledWith('p2')
   })
 
+  it('lists the executions of prisoners by the city they are held in, and takes them back', async () => {
+    const onCancel = vi.fn()
+    render(<ActionOrders onCancel={onCancel} orders={[
+      { id: 'p3', kind: 'execute', from: 'フルーエン', knights: ['ハインツ'], cancellable: true },
+    ]} />)
+    const item = screen.getByRole('listitem')
+    expect(item).toHaveTextContent('処断フルーエン捕虜ハインツ')
+    expect(item).not.toHaveTextContent('→')
+    await userEvent.click(screen.getByRole('button', { name: 'ハインツの処断を取り消す' }))
+    expect(onCancel).toHaveBeenCalledWith('p3')
+  })
+
   it('cancels only the orders that can be taken back', async () => {
     const onCancel = vi.fn()
     render(<ActionOrders orders={ORDERS} onCancel={onCancel} />)

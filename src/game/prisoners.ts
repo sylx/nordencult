@@ -21,9 +21,8 @@ import type { CharacterId, CharacterState, CityId, FactionId, GameState, Movemen
  * Prisoners (捕虜): knights captured in a battle are held in a city of the faction that took them
  * (CharacterState.prisoner). In each progress phase they may escape (runEscapes) and ride alone to the nearest city of
  * their faction; they can be taken to another city on a move or a transport (MoveOrder.prisoners).
- * The faction holding them may let them go (解放) or have a knight of the city try to win them over (登用) — both
- * ordered (PrisonerOrder) and carried out as the progress phase starts (runPrisonerOrders) — or execute them there and
- * then (処断: executePrisoner).
+ * The faction holding them may let them go (解放), have a knight of the city try to win them over (登用) or execute
+ * them (処断) — each ordered (PrisonerOrder) and carried out as the progress phase starts (carryOutPrisonerOrder).
  */
 
 /** A prisoner of 武力 or 知力 100 escapes in a progress phase at this rate (in proportion to the higher of them) */
@@ -34,13 +33,13 @@ export const ESCAPE_RATE_MOVING = 2
 /**
  * The chance a prisoner escapes in a progress phase: the higher of 武力・知力 × 0.01 × ESCAPE_RATE, ESCAPE_RATE_MOVING
  * times that on the way. None when their faction has fallen (it holds no city), nor in the turn they are to be
- * released or persuaded (they do not escape even when the persuasion fails)
+ * released, persuaded or executed (they do not escape even when the persuasion fails)
  */
 export function escapeChance(state: GameState, characterId: CharacterId): number {
   const character = state.characters[characterId]
   const data = CHARACTER_MAP[characterId]
   if (!character?.prisoner || !data || !character.factionId || citiesOf(state, character.factionId).length === 0) return 0
-  // One to be released or persuaded this turn stays for it
+  // One to be released, persuaded or executed this turn stays for it
   if (prisonerActionOf(state, characterId)) return 0
   const chance = Math.max(data.strength, data.intelligence) * 0.01 * ESCAPE_RATE
   return Math.min(1, prisonerMovementOf(state, characterId) ? chance * ESCAPE_RATE_MOVING : chance)
@@ -117,9 +116,11 @@ const fallen = (state: GameState, characterId: CharacterId): boolean => {
   return !factionId || citiesOf(state, factionId).length === 0
 }
 
+const ORDERED: Readonly<Record<PrisonerAction, string>> = { release: '解放を予約しています', persuade: '登用を予約しています', execute: '処断を予約しています' }
+
 /**
  * Why the faction holding a prisoner cannot do `action` with them now, whoever's turn it is: being taken away or to
- * be this turn, a release or a persuasion already ordered; for a persuasion, the head of a faction (君主), one holding
+ * be this turn, a release, a persuasion or an execution already ordered; for a persuasion, the head of a faction (君主), one holding
  * a grudge against the faction, nobody in the city to persuade them. null when it can
  */
 export function prisonerProblem(state: GameState, characterId: CharacterId, action: PrisonerAction): string | null {
@@ -128,7 +129,7 @@ export function prisonerProblem(state: GameState, characterId: CharacterId, acti
   if (prisonerMovementOf(state, characterId)) return '移送中です'
   if (prisonerOrderOf(state, characterId)) return '移送を予約しています'
   const ordered = prisonerActionOf(state, characterId)
-  if (ordered) return ordered.kind === 'release' ? '解放を予約しています' : '登用を予約しています'
+  if (ordered) return ORDERED[ordered.kind]
   if (action !== 'persuade') return null
   if (isRuler(state, characterId)) return '君主は登用できません'
   if (state.characters[characterId].grudge === holder) return `${FACTION_MAP[holder]?.name ?? holder}を恨んでいます`
@@ -166,7 +167,7 @@ export function persuaders(state: GameState, prisoner: CharacterId): CharacterId
   return cityId ? stationedIn(state, cityId).filter((id) => !persuaderProblem(state, prisoner, id)) : []
 }
 
-/** Orders a release or a persuasion of a prisoner of the active faction, carried out as the progress phase starts */
+/** Orders a release, a persuasion or an execution of a prisoner of the active faction, carried out as the progress phase starts */
 export function addPrisonerOrder(state: GameState, draft: PrisonerOrderDraft): GameState {
   if (draft.factionId !== state.activeFaction) throw new GameRuleError('手番ではありません')
   check(prisonerActionProblem(state, draft.prisoner, draft.kind))
@@ -175,7 +176,7 @@ export function addPrisonerOrder(state: GameState, draft: PrisonerOrderDraft): G
   return { ...state, prisonerOrders: [...state.prisonerOrders, order], serial: state.serial + 1 }
 }
 
-/** Takes back a release or a persuasion of the active faction during its strategy phase */
+/** Takes back a release, a persuasion or an execution of the active faction during its strategy phase */
 export function cancelPrisonerOrder(state: GameState, orderId: string): GameState {
   const order = state.prisonerOrders.find((o) => o.id === orderId)
   if (!order) return state
@@ -239,32 +240,35 @@ function recordOf(state: GameState, prisoner: CharacterId): Omit<PrisonerRecord,
 }
 
 /**
- * What came of a release or a persuasion carried out: the prisoner rode off home (released) or, their faction fallen,
- * wanders (wandering); they were won over (recruited) or not (refused); or it could not be carried out any more (void)
+ * What came of a release, a persuasion or an execution carried out: the prisoner rode off home (released) or, their
+ * faction fallen, wanders (wandering); they were won over (recruited) or not (refused); they were executed (executed);
+ * or it could not be carried out any more (void)
  */
-export type PrisonerOrderOutcome = 'released' | 'wandering' | 'recruited' | 'refused' | 'void'
+export type PrisonerOrderOutcome = 'released' | 'wandering' | 'recruited' | 'refused' | 'executed' | 'void'
 
 /**
- * Whether a release or a persuasion ordered can still be carried out: the prisoner still held in a city of the faction
- * that ordered it (and not being taken away), and for a persuasion the persuader still serving in that city and there
+ * Whether a release, a persuasion or an execution ordered can still be carried out: the prisoner still held in a city
+ * of the faction that ordered it (and not being taken away), and for a persuasion the persuader still serving in that
+ * city and there
  */
 export function prisonerOrderStands(state: GameState, order: PrisonerOrder): boolean {
   const character = state.characters[order.prisoner]
   if (!character?.prisoner || holderOf(state, order.prisoner) !== order.factionId || prisonerMovementOf(state, order.prisoner)) return false
-  if (order.kind === 'release') return true
+  if (order.kind !== 'persuade') return true
   const persuader = state.characters[order.persuader]
   return Boolean(persuader && !persuader.prisoner && persuader.factionId === order.factionId && persuader.cityId === character.cityId && !movementOf(state, order.persuader))
 }
 
 /**
- * Carries out a release or a persuasion ordered this turn (prisonerOrderStands; one that cannot be is void), and takes
- * it off the progress phase's queue (MarchState.prisonerOrders):
+ * Carries out a release, a persuasion or an execution ordered this turn (prisonerOrderStands; one that cannot be is
+ * void), and takes it off the progress phase's queue (MarchState.prisonerOrders):
  * - A prisoner released rides alone to the nearest city of their faction, as one escaping does (escapeOf, `released`:
  *   nobody captures them on the way); one whose faction has fallen wanders (放浪) from where they were held.
  * - A persuasion wins the prisoner over at persuadeChance (one draw of `random`): they serve the faction in that city.
  *   Failing, nothing happens: they stay a prisoner (they may be persuaded again).
- * Both are kept in the chronicle (a persuasion failing is not). The order stays until the turn ends (the prisoners
- * persuaded in vain do not escape: escapeChance)
+ * - An execution: the prisoner is gone for good (carryOutExecution), and so is the order (nothing refers to them).
+ * All are kept in the chronicle (a persuasion failing is not). A release or a persuasion stays ordered until the turn
+ * ends (the prisoners persuaded in vain do not escape: escapeChance)
  */
 export function carryOutPrisonerOrder(state: GameState, orderId: string, random: () => number = Math.random): { state: GameState; outcome: PrisonerOrderOutcome } {
   const order = state.prisonerOrders.find((o) => o.id === orderId)
@@ -273,6 +277,7 @@ export function carryOutPrisonerOrder(state: GameState, orderId: string, random:
     : state
   if (!order || !prisonerOrderStands(next, order)) return { state: next, outcome: 'void' }
   const cityId = next.characters[order.prisoner].cityId!
+  if (order.kind === 'execute') return { state: carryOutExecution(next, order.prisoner, random), outcome: 'executed' }
   if (order.kind === 'release') {
     const record: PrisonerRecord = { ...recordOf(next, order.prisoner), kind: 'released' }
     const escape = escapeOf(next, order.prisoner, cityId, `escape-${next.serial}`, true)
@@ -300,7 +305,7 @@ export function carryOutPrisonerOrder(state: GameState, orderId: string, random:
 }
 
 /**
- * The releases and persuasions ordered this turn that `which` picks (all when omitted), in the order they were made
+ * The releases, persuasions and executions ordered this turn that `which` picks (all when omitted), in the order they were made
  * (carryOutPrisonerOrder): those of the factions not the player's as the progress phase starts; those of a faction
  * the player plays are queued for their dialogues (MarchState.prisonerOrders), and any left of them before the moves
  */
@@ -308,7 +313,7 @@ export function runPrisonerOrders(state: GameState, random: () => number = Math.
   return state.prisonerOrders.filter(which).reduce((next, order) => carryOutPrisonerOrder(next, order.id, random).state, state)
 }
 
-/** The releases and persuasions still queued for their dialogues in the progress phase, carried out without them (before its moves) */
+/** The releases, persuasions and executions still queued for their dialogues in the progress phase, carried out without them (before its moves) */
 export function runQueuedPrisonerOrders(state: GameState, random: () => number = Math.random): GameState {
   const queued = state.march?.prisonerOrders ?? []
   return queued.reduce((next, id) => carryOutPrisonerOrder(next, id, random).state, state)
@@ -324,7 +329,7 @@ function mourners(state: GameState, prisoner: CharacterId): CharacterId[] {
     id !== prisoner && isClose(relationTo(prisoner, id)) && !isMercenary(id) && !isSummon(id) && !(by && state.rulers[by] === id))
 }
 
-/** Those close to a prisoner serving the faction holding them, who leave it (出奔) when it executes them (executePrisoner) */
+/** Those close to a prisoner serving the faction holding them, who leave it (出奔) when it executes them (carryOutExecution) */
 export function executionDeserters(state: GameState, prisoner: CharacterId): CharacterId[] {
   const by = holderOf(state, prisoner)
   return mourners(state, prisoner).filter((id) => {
@@ -387,24 +392,18 @@ function desert(state: GameState, id: CharacterId, grudge: FactionId, random: ()
   return next
 }
 
-/**
- * The faction holding a prisoner executes them (処断) there and then, in its strategy phase (prisonerActionProblem):
- * the knight is gone for good (out of `characters`; the character data keeps them). Those close to them
- * (血縁・配偶者・親友) hate the faction (grudge): those serving it leave it (出奔: executionDeserters), the others hold the
- * grudge where they are (executionGrudges). The head (君主) of a faction executed is followed by another (loseRuler).
- * Kept in the chronicle
- */
-export function executePrisoner(state: GameState, prisoner: CharacterId, random: () => number = Math.random): GameState {
-  check(prisonerActionProblem(state, prisoner, 'execute'))
-  return carryOutExecution(state, prisoner, random)
-}
-
-/** Debugging: executes a prisoner of any faction, whoever's turn it is (prisonerProblem) */
+/** Debugging: executes a prisoner of any faction there and then, whoever's turn it is (prisonerProblem) */
 export function debugExecute(state: GameState, prisoner: CharacterId, random: () => number = Math.random): GameState {
   check(prisonerProblem(state, prisoner, 'execute'))
   return carryOutExecution(state, prisoner, random)
 }
 
+/**
+ * The faction holding a prisoner executes them (処断): the knight is gone for good (out of `characters`, and out of
+ * the orders; the character data keeps them). Those close to them (血縁・配偶者・親友) hate the faction (grudge): those
+ * serving it leave it (出奔: executionDeserters), the others hold the grudge where they are (executionGrudges). The
+ * head (君主) of a faction executed is followed by another (loseRuler). Kept in the chronicle
+ */
 function carryOutExecution(state: GameState, prisoner: CharacterId, random: () => number): GameState {
   const by = holderOf(state, prisoner)!
   const from = state.characters[prisoner].factionId
@@ -415,7 +414,8 @@ function carryOutExecution(state: GameState, prisoner: CharacterId, random: () =
   const characters: Record<CharacterId, CharacterState> = { ...state.characters }
   delete characters[prisoner]
   for (const id of grudges) characters[id] = { ...characters[id], grudge: by }
-  let next: GameState = { ...state, characters, chronicle: withPrisonerRecord(state.chronicle, record) }
+  const prisonerOrders = state.prisonerOrders.filter((o) => o.prisoner !== prisoner)
+  let next: GameState = { ...state, characters, prisonerOrders, chronicle: withPrisonerRecord(state.chronicle, record) }
   for (const id of deserters) next = desert(next, id, by, random)
   if (ruler && from) next = loseRuler(next, from, prisoner, by, random)
   return releaseSummons(releaseEquipment(next))

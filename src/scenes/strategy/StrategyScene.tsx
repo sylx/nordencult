@@ -48,6 +48,9 @@ const TARGET_COLOR = '#e5322d'
 const MOVE_COLOR = '#8fc0e0'
 const TRANSPORT_COLOR = '#e0c070'
 
+/** The dialogue each of the player's prisoners' orders is carried out in, as the progress phase starts */
+const PRISONER_DIALOGUES = { release: 'releasePrisoner', persuade: 'persuadePrisoner', execute: 'executePrisoner' } as const
+
 /** The cut-in at the start of each phase: the phase, and the date below it */
 const PHASE_CUTIN = CUTIN_TEMPLATES['strategy-turn']
 
@@ -361,7 +364,7 @@ export default function StrategyScene() {
     return () => clearTimeout(timer)
   }, [ready, game, update])
 
-  // Progress phase, first: the releases and persuasions of the player's prisoners, one dialogue each (the moves wait for
+  // Progress phase, first: the releases, persuasions and executions of the player's prisoners, one dialogue each (the moves wait for
   // them). One that cannot be carried out any more is dropped; one whose dialogue the rules stop is carried out without it
   const nextPrisonerOrder = game.phase === 'march' && !moved ? game.march?.prisonerOrders?.[0] : undefined
   const talking = useRef<string | null>(null)
@@ -375,7 +378,7 @@ export default function StrategyScene() {
       return
     }
     talking.current = id
-    playDialogue(order.kind === 'release' ? 'releasePrisoner' : 'persuadePrisoner', { prisoner: order.prisoner })
+    playDialogue(PRISONER_DIALOGUES[order.kind], { prisoner: order.prisoner })
       .catch((error: unknown) => {
         console.warn('捕虜の会話を出せません', error)
         return false
@@ -652,7 +655,7 @@ export default function StrategyScene() {
               const ordered = s.prisonerOrders.find((o) => o.prisoner === id)
               return ordered ? cancelPrisonerOrder(s, ordered.id) : s
             })}
-            onExecute={(id) => void playDialogue('executePrisoner', { prisoner: id })}
+            onExecute={(id) => update((s) => addPrisonerOrder(s, { kind: 'execute', factionId: viewFaction(s), prisoner: id }))}
             onClose={nav.pop} />
         ),
         domestic: ({ cityId }) => (

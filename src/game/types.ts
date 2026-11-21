@@ -59,7 +59,7 @@ export interface GameState {
   moveOrders: readonly MoveOrder[]
   /** Transports ordered this turn, in the order they were made; they set out in the progress phase with the moves */
   transportOrders: readonly TransportOrder[]
-  /** Releases and persuasions of prisoners ordered this turn, in the order they were made; carried out as the progress phase starts */
+  /** Releases, persuasions and executions of prisoners ordered this turn, in the order they were made; carried out as the progress phase starts */
   prisonerOrders: readonly PrisonerOrder[]
   /** Factions the player plays whose head (君主) was executed, who must choose the successor before playing on */
   pendingSuccession: readonly FactionId[]
@@ -110,7 +110,8 @@ export interface CharacterState {
 
 /**
  * What a faction does with a prisoner it holds, ordered in its strategy phase and carried out as the progress phase
- * starts: let them go back to their faction (release), or have a knight of the city try to win them over (persuade)
+ * starts: let them go back to their faction (release), have a knight of the city try to win them over (persuade), or
+ * execute them (execute)
  */
 export type PrisonerOrder = { id: string } & PrisonerOrderDraft
 
@@ -118,6 +119,7 @@ export type PrisonerOrder = { id: string } & PrisonerOrderDraft
 export type PrisonerOrderDraft =
   | { kind: 'release'; factionId: FactionId; prisoner: CharacterId }
   | { kind: 'persuade'; factionId: FactionId; prisoner: CharacterId; persuader: CharacterId }
+  | { kind: 'execute'; factionId: FactionId; prisoner: CharacterId }
 
 /**
  * A summoned unit: a monster summoned with a relic (Relic.summon), named by the player. It has no data of its own:
@@ -600,8 +602,8 @@ export interface MarchState {
   /** Orders whose faction chose to go on */
   confirmed: readonly string[]
   /**
-   * The releases and persuasions of prisoners of the factions the player plays (PrisonerOrder ids), releases first,
-   * still to be carried out each in its dialogue before the moves (carryOutPrisonerOrder); omitted: none (a save
+   * The releases, persuasions and executions of prisoners of the factions the player plays (PrisonerOrder ids), in
+   * that order, still to be carried out each in its dialogue before the moves (carryOutPrisonerOrder); omitted: none (a save
    * made before them)
    */
   prisonerOrders?: readonly string[]

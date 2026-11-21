@@ -33,10 +33,9 @@ export default function PrisonerEntry() {
   const [log, add] = useLog()
   const [count, setCount] = useState(2)
   const [orders, setOrders] = useState<Record<string, Order>>({})
-  const [executed, setExecuted] = useState<string[]>([])
   const [succession, setSuccession] = useState(false)
   const nameOf = (id: string) => PERSUADERS.find(item => item.knight.id === id)?.knight.name ?? id
-  const prisoners = PRISONERS.slice(0, count).filter(item => !executed.includes(item.knight.id))
+  const prisoners = PRISONERS.slice(0, count)
     .map(item => ({ ...item, order: orders[item.knight.id] }))
   const order = (id: string, next: Order | null) => setOrders(now => {
     const { [id]: _, ...rest } = now
@@ -49,7 +48,7 @@ export default function PrisonerEntry() {
       <PrisonerScreen cityName="フルーエン" prisoners={prisoners} persuaders={() => PERSUADERS}
         onRelease={id => { add(`解放: ${id}`); order(id, { kind: 'release' }) }}
         onPersuade={(id, persuader) => { add(`登用: ${id}（説得役 ${persuader}）`); order(id, { kind: 'persuade', persuader: nameOf(persuader) }) }}
-        onExecute={id => { add(`処断: ${id}`); setExecuted(now => [...now, id]) }}
+        onExecute={id => { add(`処断: ${id}`); order(id, { kind: 'execute' }) }}
         onCancelOrder={id => { add(`取り消し: ${id}`); order(id, null) }}
         onClose={() => add('戻る')} />
       {succession && (
@@ -64,7 +63,7 @@ export default function PrisonerEntry() {
       <label>捕虜の数 <select value={count} onChange={event => setCount(Number(event.target.value))}>
         {[0, 1, 2, 3].map(value => <option key={value} value={value}>{value}</option>)}
       </select></label>
-      <button className="reset-button" onClick={() => { setOrders({}); setExecuted([]) }}>予約・処断を戻す</button>
+      <button className="reset-button" onClick={() => setOrders({})}>予約を戻す</button>
       <button className="reset-button" onClick={() => setSuccession(true)}>後継者の選択を開く</button>
       <Log entries={log} />
     </>}

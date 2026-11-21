@@ -22,9 +22,9 @@ export interface PrisonerScreenProps {
   onRelease: (prisonerId: string) => void
   /** Orders a persuasion by the knight chosen, carried out as the progress phase starts */
   onPersuade: (prisonerId: string, persuaderId: string) => void
-  /** Executes them there and then (invoked after the confirmation dialog is accepted) */
+  /** Orders an execution, carried out as the progress phase starts (invoked after the confirmation dialog is accepted) */
   onExecute: (prisonerId: string) => void
-  /** Takes back the release or the persuasion ordered for them */
+  /** Takes back the release, the persuasion or the execution ordered for them */
   onCancelOrder: (prisonerId: string) => void
   onClose: () => void
   children?: ReactNode
@@ -34,7 +34,7 @@ const ACTION_LABELS: Readonly<Record<PrisonerActionView, string>> = { release: '
 const ACTIONS: readonly PrisonerActionView[] = ['release', 'persuade', 'execute']
 
 function orderLabel(order: NonNullable<PrisonerView['order']>) {
-  return order.kind === 'release' ? '解放（予約）' : `登用（予約: 説得役 ${order.persuader}）`
+  return order.kind === 'persuade' ? `登用（予約: 説得役 ${order.persuader}）` : `${ACTION_LABELS[order.kind]}（予約）`
 }
 
 /**
@@ -82,7 +82,7 @@ function PrisonerCard({ prisoner, onAction, onCancel }: {
           {order
             ? <>
               <p className="norden-prisoner-order" role="status">{orderLabel(order)}</p>
-              <Button size="small" aria-label={`${knight.name}の${order.kind === 'release' ? '解放' : '登用'}を取り消す`} onClick={onCancel}>取り消す</Button>
+              <Button size="small" aria-label={`${knight.name}の${ACTION_LABELS[order.kind]}を取り消す`} onClick={onCancel}>取り消す</Button>
             </>
             : ACTIONS.map(action => (
               <Button key={action} size="small" variant={action === 'execute' ? 'normal' : 'primary'} className={`is-${action}`}
@@ -100,10 +100,10 @@ function PrisonerCard({ prisoner, onAction, onCancel }: {
   )
 }
 
-/** The confirmation of an execution: it cannot be undone, and what it brings about */
+/** The confirmation of an execution: it is carried out as the progress phase starts and cannot be undone then, and what it brings about */
 function executionMessage({ knight, executionWarnings = [] }: PrisonerView) {
   return <>
-    <p className="norden-prisoner-confirm-text">{knight.name}を処断しますか？処断した騎士は二度と戻りません。</p>
+    <p className="norden-prisoner-confirm-text">{knight.name}を処断しますか？進行フェーズの始めに処断します（それまでは取り消せます）。処断した騎士は二度と戻りません。</p>
     {executionWarnings.length > 0 && (
       <ul className="norden-prisoner-warnings">{executionWarnings.map(line => <li key={line}>{line}</li>)}</ul>
     )}
@@ -113,8 +113,8 @@ function executionMessage({ knight, executionWarnings = [] }: PrisonerView) {
 /**
  * The prisoner screen (軍事＞捕虜): the prisoners held in the city, each on a large card (there are rarely more than one
  * or two: they are stacked and scroll, without a list to search or sort). Each can be released (解放) or persuaded
- * (登用: a knight of the city is chosen to persuade them; what makes it likely is not told), both ordered for the
- * progress phase and taken back until the turn ends, or executed (処断) after a confirmation saying what it brings about
+ * (登用: a knight of the city is chosen to persuade them; what makes it likely is not told), or executed (処断: after a
+ * confirmation saying what it brings about), each ordered for the progress phase and taken back until the turn ends
  */
 export default function PrisonerScreen({ cityName, prisoners, persuaders, onRelease, onPersuade, onExecute, onCancelOrder, onClose, children }: PrisonerScreenProps) {
   /** The prisoner a persuader is being chosen for, and the knight chosen */

@@ -76,6 +76,14 @@ describe('PrisonerScreen', () => {
     expect(onCancelOrder).toHaveBeenCalledWith('016')
   })
 
+  it('shows an execution ordered, which can be taken back', async () => {
+    const { onCancelOrder } = show({ prisoners: [{ ...ruler, order: { kind: 'execute' } }] })
+    expect(card('レオニス').getByRole('status')).toHaveTextContent('処断（予約）')
+    expect(card('レオニス').queryByRole('button', { name: 'レオニスを処断' })).toBeNull()
+    await userEvent.click(card('レオニス').getByRole('button', { name: 'レオニスの処断を取り消す' }))
+    expect(onCancelOrder).toHaveBeenCalledWith('001')
+  })
+
   it('chooses who persuades them from the knights of the city, by 魅力 first, with what they are to the prisoner and no chance told', async () => {
     const { onPersuade, persuaders } = show()
     await userEvent.click(card('エルヴィン').getByRole('button', { name: 'エルヴィンを登用' }))
@@ -93,11 +101,12 @@ describe('PrisonerScreen', () => {
     expect(screen.queryByRole('dialog', { name: '説得役' })).toBeNull()
   })
 
-  it('executes after a confirmation telling what it brings about', async () => {
+  it('orders an execution after a confirmation telling what it brings about', async () => {
     const { onExecute } = show()
     await userEvent.click(card('レオニス').getByRole('button', { name: 'レオニスを処断' }))
     const dialog = screen.getByRole('dialog', { name: '処断' })
     expect(dialog).toHaveTextContent('レオニスを処断しますか')
+    expect(dialog).toHaveTextContent('進行フェーズの始めに処断します')
     expect(dialog).toHaveTextContent('レオニス帝国は後継者を立てます')
     expect(dialog).toHaveTextContent('クラリス（娘）が出奔します')
     await userEvent.click(within(dialog).getByRole('button', { name: 'やめる' }))

@@ -67,7 +67,7 @@ export function prisonerView(game: GameState, id: CharacterId): PrisonerView {
     rulerTitle: headOf && `${headOf.name}${headOf.patriarchLabel}`,
     months: prisonerMonths(game, id),
     personality: personalityWords(id),
-    order: ordered && (ordered.kind === 'release' ? { kind: 'release' } : { kind: 'persuade', persuader: nameOf(ordered.persuader) }),
+    order: ordered && (ordered.kind === 'persuade' ? { kind: 'persuade', persuader: nameOf(ordered.persuader) } : { kind: ordered.kind }),
     unavailable,
     executionWarnings: executionWarnings(game, id),
   }

@@ -99,7 +99,9 @@ describe('persuadePrisoner', () => {
 
 describe('executePrisoner', () => {
   it('executes them with their last words, and the head of their faction, their father, laments it', async () => {
-    const state = debugImprison(playing('leonis'), CLARIS, AMBARIA)
+    const state = marching((s) => addPrisonerOrder(s, { kind: 'execute', factionId: 'leonis', prisoner: CLARIS }))
+    expect(state.march?.prisonerOrders).toHaveLength(1)
+    expect(state.characters[CLARIS]).toMatchObject({ prisoner: true })
     const { player, done } = run('executePrisoner', { prisoner: CLARIS }, state)
     const executed = await done
     expect(player.texts).toContain('……覚悟は、できています。')
@@ -108,11 +110,13 @@ describe('executePrisoner', () => {
     expect(player.steps).toContainEqual(expect.objectContaining({ kind: 'show', id: '029' }))
     expect(executed.characters[CLARIS]).toBeUndefined()
     expect(executed.characters['029'].grudge).toBe('leonis')
+    expect(executed.prisonerOrders).toEqual([])
+    expect(executed.march?.prisonerOrders).toEqual([])
   })
 
   it('sees those close to them serving the faction leave it', async () => {
     // マグダ (062) held in ラーヴェン, where her sister ユッタ (061) serves カルタ書院
-    const state = debugImprison(playing('carta'), '062', RAVEN)
+    const state = marching((s) => addPrisonerOrder(s, { kind: 'execute', factionId: 'carta', prisoner: '062' }), debugImprison(playing('carta'), '062', RAVEN))
     const { player, done } = run('executePrisoner', { prisoner: '062' }, state)
     const executed = await done
     expect(player.texts).toContain('その場に居合わせたユッタ・ファーンは、顔色を変えた。')
@@ -120,7 +124,17 @@ describe('executePrisoner', () => {
     expect(executed.characters['061']).toMatchObject({ factionId: null, grudge: 'carta' })
   })
 
-  it('cannot execute one not the faction\'s prisoner, and changes nothing', async () => {
-    await expect(run('executePrisoner', { prisoner: CLARIS }, playing('carta')).done).rejects.toThrow(GameRuleError)
+  it('drops an execution that cannot be carried out any more without a word', async () => {
+    const state = marching((s) => addPrisonerOrder(s, { kind: 'execute', factionId: 'leonis', prisoner: CLARIS }))
+    const freed = { ...state, characters: { ...state.characters, [CLARIS]: { cityId: FLUEN, factionId: 'carta' } } }
+    const { player, done } = run('executePrisoner', { prisoner: CLARIS }, freed)
+    const after = await done
+    expect(player.texts).toEqual([])
+    expect(after.characters[CLARIS]).toEqual({ cityId: FLUEN, factionId: 'carta' })
+    expect(after.march?.prisonerOrders).toEqual([])
+  })
+
+  it('cannot execute one whose execution is not ordered, and changes nothing', async () => {
+    await expect(run('executePrisoner', { prisoner: CLARIS }, debugImprison(playing('leonis'), CLARIS, AMBARIA)).done).rejects.toThrow(GameRuleError)
   })
 })

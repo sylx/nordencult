@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHARACTER_START } from '../data/character'
 import {
-  addOrder, addPrisonerOrder, availableTechs, createGameStore, createInitialState, debugImprison, endFactionTurn, executePrisoner, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
+  addOrder, addPrisonerOrder, availableTechs, createGameStore, createInitialState, debugImprison, endFactionTurn, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
   type GameState,
 } from '../game'
-import { playing } from '../game/testing'
+import { executing, playing } from '../game/testing'
 import { startAutosave } from './autosave'
 import { pack, unpack } from './codec'
 import { parseSave, SAVE_VERSION, toSave } from './format'
@@ -207,7 +207,7 @@ describe('the autosave\'s files', () => {
   })
 
   it('keeps what was done with the prisoners, gives a chronicle from before them none, and cuts those ahead of the state', () => {
-    const state = executePrisoner(debugImprison(playing('leonis'), '015', 'P004'), '015')
+    const state = executing(debugImprison(playing('leonis'), '015', 'P004'), '015')
     expect(state.chronicle.prisoners).toHaveLength(1)
     const { chronicle, ...core } = state
     expect(mendChronicle(chronicle, core).prisoners).toEqual(chronicle.prisoners)

@@ -122,7 +122,8 @@ const signedPercent = (value: number) => `${value >= 0 ? '+' : ''}${Math.round(v
 function prisonerOrderLabel(state: GameState, id: string): string {
   const order = prisonerActionOf(state, id)
   if (!order) return ''
-  return order.kind === 'release' ? '解放' : `登用（説得役 ${CHARACTER_MAP[order.persuader]?.name ?? order.persuader}）`
+  if (order.kind === 'persuade') return `登用（説得役 ${CHARACTER_MAP[order.persuader]?.name ?? order.persuader}）`
+  return order.kind === 'release' ? '解放' : '処断'
 }
 
 /** What became of a faction whose head was executed: its new head, the successor still to choose, or its fall */
@@ -655,7 +656,15 @@ export const DEBUG_COMMANDS: readonly Command[] = [
         },
       },
       {
-        name: 'cancel', summary: '捕虜の解放・登用の予約を取り消す', args: [prisonerArg],
+        name: 'sentence', summary: '捕虜の処断を予約する（手番の勢力の捕虜。その場で処断するのは execute）', args: [prisonerArg],
+        run: ([id], { store }) => {
+          const state = store.getState()
+          store.update((s) => addPrisonerOrder(s, { kind: 'execute', factionId: state.activeFaction ?? '', prisoner: id }))
+          return `${CHARACTER_MAP[id].name} の処断を予約した（進行フェーズの始めに処断）`
+        },
+      },
+      {
+        name: 'cancel', summary: '捕虜の解放・登用・処断の予約を取り消す', args: [prisonerArg],
         run: ([id], { store }) => {
           const order = prisonerActionOf(store.getState(), id)
           if (!order) throw new DebugError(`${CHARACTER_MAP[id].name} の予約はありません`)
@@ -692,7 +701,7 @@ export const DEBUG_COMMANDS: readonly Command[] = [
         },
       },
       {
-        name: 'execute', summary: '捕虜をその場で処断する（どの勢力の捕虜でも。手番の条件なし）', args: [prisonerArg],
+        name: 'execute', summary: '捕虜をその場で処断する（どの勢力の捕虜でも。手番の条件なし。予約は sentence）', args: [prisonerArg],
         run: ([id], { store }) => {
           const state = store.getState()
           const deserters = executionDeserters(state, id)

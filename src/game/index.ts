@@ -13,7 +13,7 @@ export { defenderArmy } from './defense'
 export { battlesOf, cityEvents, cityRecords, prisonerRecords, type KnightBattle } from './chronicle'
 export {
   addPrisonerOrder, cancelPrisonerOrder, debugExecute, debugImprison, debugSetPrisonerMonths, ESCAPE_RATE, ESCAPE_RATE_MOVING, escapeChance,
-  executePrisoner, executionDeserters, executionGrudges, holderOf, persuadeChance, persuadeFactors, persuaderProblem, persuaders, prisonerActionProblem,
+  executionDeserters, executionGrudges, holderOf, persuadeChance, persuadeFactors, persuaderProblem, persuaders, prisonerActionProblem,
   carryOutPrisonerOrder, prisonerMonths, prisonerOrderStands, prisonerProblem, runEscapes, runPrisonerOrders, runQueuedPrisonerOrders, type PrisonerAction,
   type PrisonerOrderOutcome,
   PERSUADE_BELIEF, PERSUADE_BELIEF_NONE, PERSUADE_BEST_FRIEND, PERSUADE_CHARM_RATE, PERSUADE_FALLEN, PERSUADE_FAMILY, PERSUADE_MAX, PERSUADE_MONTHLY,

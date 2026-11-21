@@ -2,12 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { CHARACTER_MAP, type Relation } from '../data/character'
 import {
   addMoveOrder, addOrder, addPrisonerOrder, appointSuccessor, assign, availablePrisoners, awayReason, cancelPrisonerOrder, carryOutPrisonerOrder, chooseSuccessor, citiesOf,
-  debugExecute, debugImprison, debugSetPrisonerMonths, endFactionTurn, endFactionTurnProblem, engagementOf, escapeChance, executePrisoner,
-  executionDeserters, executionGrudges, GameRuleError, governorOf, invasionTargets, isRuler, moveOrderProblem, orderProblem, persuadeChance, persuadeFactors,
+  debugExecute, debugImprison, debugSetPrisonerMonths, endFactionTurn, endFactionTurnProblem, engagementOf, escapeChance, executionDeserters, executionGrudges, GameRuleError, governorOf, invasionTargets, isRuler, moveOrderProblem, orderProblem, persuadeChance, persuadeFactors,
   persuaderProblem, persuaders, prisonerActionProblem, prisonerMonths, prisonerOrderStands, prisonerRecords, prisonersIn, relicsOf, rulerOf, runPrisonerOrders,
   createInitialState, settleSuccessions, startNextBattle, successorCandidates, successorProblem, wanderer, type GameState,
 } from '.'
-import { playing } from './testing'
+import { executing, playing } from './testing'
 
 const AMBARIA = 'P004' // レオニス帝国: 013, 046 (its lord), 087
 const FLUEN = 'P012' // カルタ書院: 015, 016, 027, 029 (its head and lord)
@@ -164,12 +163,13 @@ describe('the releases and persuasions as the progress phase starts', () => {
     return carryOutPrisonerOrder(marching, state.prisonerOrders[0].id, random)
   }
 
-  it('of a faction the player plays are queued for their dialogues, releases first, and carried out before the moves when left', () => {
-    let state = addPrisonerOrder(holdingClaris(), { kind: 'persuade', factionId: 'leonis', prisoner: CLARIS, persuader: '013' })
+  it('of a faction the player plays are queued for their dialogues, releases, persuasions, then executions, and carried out before the moves when left', () => {
+    let state = addPrisonerOrder(debugImprison(holdingClaris(), '073', AMBARIA), { kind: 'execute', factionId: 'leonis', prisoner: '073' })
+    state = addPrisonerOrder(state, { kind: 'persuade', factionId: 'leonis', prisoner: CLARIS, persuader: '013' })
     state = addPrisonerOrder(debugImprison(state, '016', AMBARIA), { kind: 'release', factionId: 'leonis', prisoner: '016' })
-    const [persuasion, release] = state.prisonerOrders.map((o) => o.id)
+    const [execution, persuasion, release] = state.prisonerOrders.map((o) => o.id)
     const marching = endStrategyPhase(state, always)
-    expect(marching.march?.prisonerOrders).toEqual([release, persuasion])
+    expect(marching.march?.prisonerOrders).toEqual([release, persuasion, execution])
     expect(marching.characters[CLARIS]).toMatchObject({ prisoner: true })
     expect(marching.characters['016']).toMatchObject({ prisoner: true })
     // Left, they are carried out as the moves are made
@@ -177,6 +177,7 @@ describe('the releases and persuasions as the progress phase starts', () => {
     expect(moved.characters[CLARIS]).toEqual({ cityId: AMBARIA, factionId: 'leonis' })
     expect(moved.characters['016']).toMatchObject({ factionId: 'carta' })
     expect(moved.characters['016'].prisoner).toBeUndefined()
+    expect(moved.characters['073']).toBeUndefined()
   })
 
   it('of a faction not the player\'s are carried out at once', () => {
@@ -254,15 +255,37 @@ describe('the releases and persuasions as the progress phase starts', () => {
 })
 
 describe('executing a prisoner', () => {
-  it('is done there and then: the knight is gone for good, kept in the chronicle', () => {
-    const state = debugSetPrisonerMonths(holdingClaris(), CLARIS, 3)
-    const executed = executePrisoner(state, CLARIS)
+  it('is ordered for the progress phase and can be taken back until then; she does not escape meanwhile', () => {
+    const state = holdingClaris()
+    const ordered = addPrisonerOrder(state, { kind: 'execute', factionId: 'leonis', prisoner: CLARIS })
+    const [order] = ordered.prisonerOrders
+    expect(order).toEqual({ id: expect.any(String), kind: 'execute', factionId: 'leonis', prisoner: CLARIS })
+    expect(ordered.characters[CLARIS]).toMatchObject({ prisoner: true })
+    expect(prisonerActionProblem(ordered, CLARIS, 'release')).toBe('処断を予約しています')
+    expect(prisonerActionProblem(ordered, CLARIS, 'persuade')).toBe('処断を予約しています')
+    expect(escapeChance(ordered, CLARIS)).toBe(0)
+    expect(cancelPrisonerOrder(ordered, order.id).prisonerOrders).toEqual([])
+    expect(() => addPrisonerOrder(endFactionTurn(state), { kind: 'execute', factionId: 'leonis', prisoner: CLARIS })).toThrow(GameRuleError)
+    // Queued for its dialogue: she is still held as the progress phase starts
+    const marching = endStrategyPhase(ordered, always)
+    expect(marching.march?.prisonerOrders).toEqual([order.id])
+    expect(marching.characters[CLARIS]).toMatchObject({ prisoner: true })
+  })
+
+  it('carried out, the knight is gone for good, and so is the order; kept in the chronicle', () => {
+    const state = addPrisonerOrder(debugSetPrisonerMonths(holdingClaris(), CLARIS, 3), { kind: 'execute', factionId: 'leonis', prisoner: CLARIS })
+    const marching = endStrategyPhase(state)
+    const { state: executed, outcome } = carryOutPrisonerOrder(marching, state.prisonerOrders[0].id, never)
+    expect(outcome).toBe('executed')
     expect(executed.characters[CLARIS]).toBeUndefined()
+    expect(executed.prisonerOrders).toEqual([])
+    expect(executed.march?.prisonerOrders).toEqual([])
     expect(prisonersIn(executed, AMBARIA)).toEqual([])
     expect(prisonerRecords(executed)).toEqual([{ turn: 1, kind: 'executed', prisoner: CLARIS, by: 'leonis', cityId: AMBARIA, from: 'carta', months: 3 }])
-    expect(() => executePrisoner(endFactionTurn(state), CLARIS)).toThrow(GameRuleError)
-    // The game goes on without her
-    expect(nextTurn(executed).characters[CLARIS]).toBeUndefined()
+    // Left to the moves, it is carried out there; the game goes on without her
+    const moved = startNextBattle(marching, never)
+    expect(moved.characters[CLARIS]).toBeUndefined()
+    expect(nextTurn(state).characters[CLARIS]).toBeUndefined()
   })
 
   it('makes those close to them elsewhere hate the faction', () => {
@@ -270,7 +293,7 @@ describe('executing a prisoner', () => {
     // マルクス (029), her father, and ノーラ (111), her best friend, both of カルタ書院
     expect(executionGrudges(state, CLARIS)).toEqual(['029', '111'])
     expect(executionDeserters(state, CLARIS)).toEqual([])
-    const executed = executePrisoner(state, CLARIS)
+    const executed = executing(state, CLARIS)
     expect(executed.characters['029']).toEqual({ cityId: FLUEN, factionId: 'carta', grudge: 'leonis' })
     expect(executed.characters['111']).toMatchObject({ factionId: 'carta', grudge: 'leonis' })
     // A rival does not
@@ -285,7 +308,7 @@ describe('executing a prisoner', () => {
     state = assign(state, RAVEN, '061', 'governor')
     const target = invasionTargets(state, RAVEN)[0]
     state = addOrder(state, { factionId: 'carta', from: RAVEN, to: target, commander: '061', knights: ['061', '136'] })
-    const executed = executePrisoner(state, '062', always)
+    const executed = executing(state, '062', always)
     expect(executed.characters['061']).toEqual(wanderer(RAVEN, 'carta'))
     expect(governorOf(executed, RAVEN)).toBeDefined()
     expect(governorOf(executed, RAVEN)).not.toBe('061')
@@ -296,12 +319,21 @@ describe('executing a prisoner', () => {
     let state = debugImprison(playing('carta'), '062', RAVEN)
     state = { ...state, rulers: { ...state.rulers, carta: '061' } }
     expect(executionDeserters(state, '062')).toEqual([])
-    expect(executePrisoner(state, '062').characters['061']).toEqual({ cityId: RAVEN, factionId: 'carta' })
+    expect(executing(state, '062').characters['061']).toEqual({ cityId: RAVEN, factionId: 'carta' })
   })
 
-  it('cannot be done to one ordered to be released or persuaded', () => {
+  it('cannot be ordered for one ordered to be released or persuaded', () => {
     const state = addPrisonerOrder(holdingClaris(), { kind: 'persuade', factionId: 'leonis', prisoner: CLARIS, persuader: '013' })
     expect(prisonerActionProblem(state, CLARIS, 'execute')).toBe('登用を予約しています')
+  })
+
+  it('is void once she is not held by the faction any more', () => {
+    const state = addPrisonerOrder(holdingClaris(), { kind: 'execute', factionId: 'leonis', prisoner: CLARIS })
+    const marching = endStrategyPhase(state)
+    const freed = { ...marching, characters: { ...marching.characters, [CLARIS]: { cityId: FLUEN, factionId: 'carta' } } }
+    const { state: after, outcome } = carryOutPrisonerOrder(freed, state.prisonerOrders[0].id, always)
+    expect(outcome).toBe('void')
+    expect(after.characters[CLARIS]).toEqual({ cityId: FLUEN, factionId: 'carta' })
   })
 })
 
@@ -315,7 +347,7 @@ describe('the successor of a head executed', () => {
     // ヨハン (041, 政治 70) and ヴィクトリア (053, 政治 42), the children
     expect(chooseSuccessor(state, 'leonis', '039', () => 0)).toBe('041')
     expect(chooseSuccessor(state, 'leonis', '039', () => 0.99)).toBe('053')
-    const executed = executePrisoner(state, '039', always)
+    const executed = executing(state, '039', always)
     expect(rulerOf(executed, 'leonis')).toBe('041')
     expect(governorOf(executed, CAPITAL)).toBe('041')
     expect(executed.events).toEqual([{ id: expect.any(String), kind: 'rulerSucceeded', turn: 1, factionId: 'leonis', characterId: '041', previous: '039' }])
@@ -345,7 +377,7 @@ describe('the successor of a head executed', () => {
 
   it('is chosen by a faction the player plays on its turn, which cannot end it until it has', () => {
     const state = holdingHead('carta', 'leonis')
-    const executed = executePrisoner(state, '039')
+    const executed = executing(state, '039')
     expect(executed.pendingSuccession).toEqual(['leonis'])
     expect(rulerOf(executed, 'leonis')).toBeUndefined()
     expect(executed.events).toEqual([])
@@ -368,7 +400,7 @@ describe('the successor of a head executed', () => {
     state = debugImprison(state, CLARIS, 'P000')
     const sedeCities = citiesOf(state, 'sede')
     const relics = [...relicsOf(state, 'leonis'), ...relicsOf(state, 'sede')]
-    const fallen = executePrisoner(state, '001')
+    const fallen = executing(state, '001')
     expect(citiesOf(fallen, 'sede')).toEqual([])
     for (const id of sedeCities) expect(fallen.cityOwners[id]).toBeUndefined()
     expect(fallen.cities[sedeCities[0]].troops).toBe(state.cities[sedeCities[0]].troops)
@@ -380,7 +412,7 @@ describe('the successor of a head executed', () => {
   })
 
   it('a faction the player plays losing every candidate before it chooses falls as the turn starts', () => {
-    let state = executePrisoner(holdingHead('carta', 'leonis'), '039')
+    let state = executing(holdingHead('carta', 'leonis'), '039')
     const knights = successorCandidates(state, 'leonis')
     state = { ...state, characters: { ...state.characters, ...Object.fromEntries(knights.map((id) => [id, wanderer(CAPITAL)])) } }
     const settled = settleSuccessions(state)

@@ -20,7 +20,7 @@ export function serving(state: GameState, id: CharacterId, holder: FactionId, ci
   return { ...state, characters: { ...state.characters, [id]: { cityId: city, factionId: holder } } }
 }
 
-/** `holder`'s release or persuasion of a prisoner it holds, ordered */
+/** `holder`'s release, persuasion or execution of a prisoner it holds, ordered */
 export function ordering(state: GameState | null, draft: PrisonerOrderDraft): GameState | null {
   return state && addPrisonerOrder(state, draft)
 }

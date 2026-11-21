@@ -47,6 +47,12 @@ const PERSUADE: ActionOrderView = {
   members: [{ ...members('ハインツ・ヴォルフ')[0]!, note: '捕虜' }, { ...members('マルクス・カルタ')[0]!, note: '説得役' }],
   details: [{ label: '捕縛', value: '2ヶ月目' }],
 }
+/** A prisoner held in フルーエン to be executed */
+const EXECUTE: ActionOrderView = {
+  id: 'o9', kind: 'execute', from: city('P012'), knights: ['セラフィナ・ルクス'],
+  members: [{ ...members('セラフィナ・ルクス')[0]!, note: '捕虜' }],
+  details: [{ label: '捕縛', value: '5ヶ月目' }],
+}
 
 /** Every faction's orders of a progress phase: the moves of the month, then the invasions to resolve */
 const PROGRESS: ActionOrderView[] = [
@@ -73,7 +79,7 @@ export default function ActionOrdersEntry() {
     ...(shown.underWay ? [UNDER_WAY] : []),
     ...(shown.transport ? [TRANSPORT] : []),
     ...(shown.returning ? [RETURNING] : []),
-    ...(shown.prisoners ? [PERSUADE] : []),
+    ...(shown.prisoners ? [PERSUADE, EXECUTE] : []),
   ].filter(order => !cancelled.includes(order.id))
     .map(order => ({ ...order, cancellable: playerTurn && !order.status }))
   const orders = phase === 'strategy' ? strategy : PROGRESS

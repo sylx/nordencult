@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CHARACTER_MAP, type Relation } from '../../data/character'
-import { addMoveOrder, addPrisonerOrder, collapseFaction, debugImprison, executePrisoner, type GameState } from '../../game'
-import { playing } from '../../game/testing'
+import { addMoveOrder, addPrisonerOrder, collapseFaction, debugImprison, type GameState } from '../../game'
+import { executing, playing } from '../../game/testing'
 import { executedRuler, executionWarnings, persuaderViews, prisonerView, prisonerViews, successorViews } from './prisonerViews'
 import { knightView } from './views'
 
@@ -65,6 +65,10 @@ describe('the prisoner screen', () => {
     expect(prisonerView(persuaded, CLARIS).order).toEqual({ kind: 'persuade', persuader: 'ミレイ・ダウン' })
     expect(knightView(persuaded, CLARIS).subtitle).toContain('登用予約中')
     expect(knightView(persuaded, '013').subtitle).toContain('クラリス・マーレを説得予約中')
+    const sentenced = addPrisonerOrder(holdingClaris(), { kind: 'execute', factionId: 'leonis', prisoner: CLARIS })
+    expect(prisonerView(sentenced, CLARIS).order).toEqual({ kind: 'execute' })
+    expect(prisonerView(sentenced, CLARIS).unavailable).toMatchObject({ release: '処断を予約しています' })
+    expect(knightView(sentenced, CLARIS).subtitle).toContain('処断予約中')
   })
 
   it('shows the faction a prisoner served after it fell, from the battle they were captured in', () => {
@@ -101,7 +105,7 @@ describe('the prisoner screen', () => {
 
 describe('choosing the successor', () => {
   it('offers the knights of the faction, with what they were to the head executed', () => {
-    const executed = executePrisoner(holdingHead('carta', 'leonis'), '039')
+    const executed = executing(holdingHead('carta', 'leonis'), '039')
     expect(executed.pendingSuccession).toEqual(['leonis'])
     expect(executedRuler(executed, 'leonis')).toBe('039')
     const views = successorViews(executed, 'leonis', '039')

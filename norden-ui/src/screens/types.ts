@@ -508,8 +508,8 @@ export interface PrisonerView {
   months: number
   /** Their personality, short words (e.g. 忠義一筋, 頑固) */
   personality?: readonly string[]
-  /** What was ordered for them this turn (it can be taken back): a release, or a persuasion by a knight of the city */
-  order?: { kind: 'release' } | { kind: 'persuade'; persuader: string }
+  /** What was ordered for them this turn (it can be taken back): a release, a persuasion by a knight of the city, or an execution */
+  order?: { kind: 'release' } | { kind: 'persuade'; persuader: string } | { kind: 'execute' }
   /** Why each action cannot be done now (shown, the button cannot be pressed); omitted: it can */
   unavailable?: Partial<Record<PrisonerActionView, string>>
   /** What executing them brings about, told before it is done, e.g. エルヴィン（兄弟）が出奔します */
