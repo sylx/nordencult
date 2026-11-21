@@ -118,6 +118,20 @@
   white-space: nowrap;
   border-right: 1px solid #715737;
 }
+.norden-faction-bar-stat.is-gold .norden-faction-bar-stat-value {
+  min-width: 130px;
+}
+.norden-faction-bar-stat.is-production .norden-faction-bar-stat-value,
+.norden-faction-bar-stat.is-troops .norden-faction-bar-stat-value {
+  min-width: 60px;
+}
+.norden-faction-bar-stat.is-research{
+  text-align: left;
+}
+.norden-faction-bar-stat.is-research .norden-faction-bar-stat-value{
+  min-width: 141px;
+}
+
 .norden-faction-bar-stat-icon { grid-area: icon; width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 1px 1px #000); }
 .norden-faction-bar-stat-label { grid-area: label; font-size: 10px; line-height: 1; color: var(--norden-text-muted); }
 .is-research .norden-faction-bar-stat-label {
@@ -137,7 +151,7 @@
 .norden-faction-bar-stat-value { position: relative; }
 .norden-faction-bar-stat-value .norden-growth-delta {
   position: absolute;
-  left: 100%;
+  left: 75%;
   bottom: 80%;
   margin-left: -8px;
   font-family: system-ui, sans-serif;

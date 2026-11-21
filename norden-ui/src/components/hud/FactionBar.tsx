@@ -93,6 +93,8 @@ function RibbonDecoration() {
 }
 
 interface StatProps {
+  /** Which stat it is, as the class is-<kind>: for styling that does not depend on the (translatable) label */
+  kind: 'gold' | 'production' | 'troops'
   label: string
   icon: string
   value: number
@@ -104,12 +106,12 @@ interface StatProps {
   children?: ReactNode
 }
 
-function Stat({ label, icon, value, title, change, progress = 1, children }: StatProps) {
+function Stat({ kind, label, icon, value, title, change, progress = 1, children }: StatProps) {
   const playing = progress < 1
   const tip = withChangeTip(title, change)
   return (
     <Tooltip content={tip.content}>
-      <span className="norden-faction-bar-stat" role="group" aria-label={label} aria-description={tip.description}>
+      <span className={`norden-faction-bar-stat is-${kind}`} role="group" aria-label={label} aria-description={tip.description}>
         <img className="norden-faction-bar-stat-icon" src={icon} alt="" />
         <span className="norden-faction-bar-stat-label">{label}</span>
         <span className={`norden-faction-bar-stat-value ${growthGlow(change, playing)}`}>
@@ -187,14 +189,14 @@ export default function FactionBar({ faction, summary, playGrowth = false, onGro
         <RibbonDecoration />
         <div className="norden-faction-bar-content">
           {summary && <>
-            <Stat label="金" icon={iconGold} value={summary.gold} change={changes.gold} progress={progress}
+            <Stat kind="gold" label="金" icon={iconGold} value={summary.gold} change={changes.gold} progress={progress}
               title={forecast === undefined ? undefined : `次のターン ${signed(forecast)}`}>
               {forecast !== undefined && (
-                <span className={`norden-faction-bar-forecast ${forecast < 0 ? 'is-negative' : ''}`}>（{signed(forecast)}）</span>
+                <span className={`norden-faction-bar-forecast ${forecast < 0 ? 'is-negative' : ''}`}> ({signed(forecast)})</span>
               )}
             </Stat>
-            <Stat label="総生産" icon={iconProduction} value={summary.production} change={changes.production} progress={progress} />
-            <Stat label="総兵力" icon={iconTroops} value={summary.troops} change={changes.troops} progress={progress} />
+            <Stat kind="production" label="総生産" icon={iconProduction} value={summary.production} change={changes.production} progress={progress} />
+            <Stat kind="troops" label="総兵力" icon={iconTroops} value={summary.troops} change={changes.troops} progress={progress} />
             {summary.research && <ResearchStat research={summary.research} onOpen={onOpenResearch} />}
           </>}
           <span className="norden-faction-bar-city" role="group" aria-label="都市の切り替え">

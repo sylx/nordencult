@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import iconArrowDown from '../../assets/ui/icons/icon-arrow-down.webp'
+import iconArrowUp from '../../assets/ui/icons/icon-arrow-up.webp'
 import type { StatChangeView } from '../../screens/types'
 import './GrowthPlay.css'
 
@@ -78,10 +80,12 @@ export interface DeltaMarkProps {
 /** ▲8 / ▼3 beside a number that changed since the last turn (nothing for none) */
 export function DeltaMark({ change, playing, transient = false }: DeltaMarkProps) {
   if (!change || change.delta === 0 || (transient && !playing)) return null
+  const up = change.delta > 0
   return (
     <span className={`norden-growth-delta ${deltaTone(change.delta)} ${playing ? (transient ? 'is-passing' : 'is-played') : ''}`}
       aria-label={`前ターンから ${signedChange(change.delta)}`}>
-      {change.delta > 0 ? '▲' : '▼'}{Math.abs(change.delta).toLocaleString()}
+      <img className="norden-growth-delta-icon" src={up ? iconArrowUp : iconArrowDown} alt="" />
+      {Math.abs(change.delta).toLocaleString()}
     </span>
   )
 }

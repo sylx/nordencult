@@ -112,17 +112,17 @@ describe('CityCommandScreen', () => {
       const { rerender } = render(<CityCommandScreen city={grown} turn={turn} {...handlers} playCityGrowth onCityGrowthPlayed={onCityGrowthPlayed} />)
       expect(onCityGrowthPlayed).toHaveBeenCalledOnce()
       const troops = screen.getByText('兵数').closest('dt')!.nextElementSibling!
-      expect(troops).toHaveTextContent('1,000▲100')
-      expect(screen.getByText('練度').closest('dt')?.nextElementSibling).toHaveTextContent('75▼3')
+      expect(troops).toHaveTextContent('1,000100')
+      expect(screen.getByText('練度').closest('dt')?.nextElementSibling).toHaveTextContent('753')
       expect(screen.getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '498')
       expect(troops.parentElement).toHaveAttribute('aria-description', '前ターンの変化 +100（担当官（金 200） +100）')
       act(() => vi.advanceTimersByTime(3000))
-      expect(troops).toHaveTextContent('1,100▲100')
+      expect(troops).toHaveTextContent('1,100100')
       expect(screen.getByRole('meter', { name: '商業' })).toHaveAttribute('aria-valuenow', '506')
       // Another city shown, asked again: it plays for it
       rerender(<CityCommandScreen city={{ ...grown, id: 'P026', name: 'シルヴァ' }} turn={turn} {...handlers} playCityGrowth onCityGrowthPlayed={onCityGrowthPlayed} />)
       expect(onCityGrowthPlayed).toHaveBeenCalledTimes(2)
-      expect(screen.getByText('兵数').closest('dt')?.nextElementSibling).toHaveTextContent('1,000▲100')
+      expect(screen.getByText('兵数').closest('dt')?.nextElementSibling).toHaveTextContent('1,000100')
     } finally {
       vi.useRealTimers()
     }

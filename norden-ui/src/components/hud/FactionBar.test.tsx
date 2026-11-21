@@ -39,8 +39,8 @@ describe('FactionBar', () => {
 
       rerender(<FactionBar summary={summary} cityName="フルーエン" playGrowth onGrowthPlayed={onGrowthPlayed} />)
       expect(onGrowthPlayed).toHaveBeenCalledOnce()
-      expect(gold).toHaveTextContent('880（+50）▲120')
-      expect(within(bar).getByRole('group', { name: '総生産' })).toHaveTextContent('840▼20')
+      expect(gold).toHaveTextContent('880（+50）120')
+      expect(within(bar).getByRole('group', { name: '総生産' })).toHaveTextContent('84020')
       act(() => vi.advanceTimersByTime(3000))
       // Settled: the ▲▼ are gone
       expect(gold).toHaveTextContent(/^金1,000（\+50）$/)

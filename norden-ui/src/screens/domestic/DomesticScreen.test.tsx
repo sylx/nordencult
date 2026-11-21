@@ -317,8 +317,10 @@ describe('DomesticScreen', () => {
   it('marks what changed since the last turn ▲▼, with what changed it in the tooltips', async () => {
     render(<DomesticScreen city={grown.city} stats={grown.stats} changes={grown.changes} onClose={vi.fn()} />)
     const status = screen.getByRole('region', { name: '都市の現状' })
-    expect(within(status).getByLabelText('前ターンから +8')).toHaveTextContent('▲8')
-    expect(within(status).getByLabelText('前ターンから -5')).toHaveTextContent('▼5')
+    expect(within(status).getByLabelText('前ターンから +8')).toHaveTextContent('8')
+    expect(within(status).getByLabelText('前ターンから +8')).toHaveClass('is-up')
+    expect(within(status).getByLabelText('前ターンから -5')).toHaveTextContent('5')
+    expect(within(status).getByLabelText('前ターンから -5')).toHaveClass('is-down')
     expect(within(status).getByLabelText('前ターンから +280')).toHaveClass('is-up')
     expect(within(status).getByLabelText('前ターンから +50')).toBeInTheDocument()
     // No mark for what did not change, the numbers as they are now

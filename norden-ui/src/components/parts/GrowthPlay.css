@@ -1,11 +1,21 @@
 /* The change since the last turn: ▲8 (up) or ▼3 (down), beside a number */
 .norden-growth-delta {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   margin-left: 6px;
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  vertical-align: middle;
+}
+
+.norden-growth-delta-icon {
+  width: 1.05em;
+  height: 1.05em;
+  flex-shrink: 0;
+  object-fit: contain;
 }
 
 .norden-growth-delta.is-up { color: var(--norden-text-good); }
