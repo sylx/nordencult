@@ -23,12 +23,12 @@ import { CITY_MAP } from '../../data/city'
 import { mercenaryProfile, UNIT_IMAGES } from './mercenaryProfile'
 import { UNIT_TYPE_MAP, UNIT_TYPES } from '../../data/unitTypes'
 import {
-  abilitiesOf, assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
+  ABILITY_KEYS, ABILITY_LABELS, abilitiesOf, CHARACTER_SKILL_LABELS, CONDITION_LABELS, assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
   availableTechs, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
   isRuler, MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, persuasionOf, prisonerActionOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
   turnsToNextTier, unitAbilities, unitTypesOf, viewFaction, type CityConstruction, type CityLogStat,
-  type BattleReport, type CityChangeStat, type GameEvent, type GameState, type RelicItem, type RelicWork, type Season,
+  type AbilityKey, type BattleReport, type CharacterSkill, type CityChangeStat, type GameEvent, type GameState, type RelicItem, type RelicWork, type Season,
 } from '../../game'
 
 /** The game state turned into the view types norden-ui's screens draw */
@@ -703,7 +703,32 @@ export interface EventView {
   knights: readonly string[]
 }
 
+/** 「統率 +1・武力 +1」, with 「鼓舞を習得」 */
+const growthText = (gains: Partial<Record<AbilityKey, number>>, newSkills: readonly string[]) => [
+  ...ABILITY_KEYS.filter((key) => gains[key]).map((key) => `${ABILITY_LABELS[key]} +${gains[key]}`),
+  ...newSkills.map((skill) => `${CHARACTER_SKILL_LABELS[skill as CharacterSkill] ?? skill}を習得`),
+].join('・')
+
 export function eventView(event: GameEvent): EventView {
+  // M012-21 で作り込む（いまは文字だけ）
+  if (event.kind === 'knightGrew') {
+    return {
+      title: '騎士の成長',
+      message: '領主・担当官を務めた騎士が成長しました。',
+      details: event.knights.map(({ characterId, gains, newSkills }) => ({ label: CHARACTER_MAP[characterId]?.name ?? characterId, value: growthText(gains, newSkills) })),
+      knights: event.knights.map((k) => k.characterId),
+    }
+  }
+  if (event.kind === 'knightRecovered') {
+    return {
+      title: '騎士の回復',
+      message: '騎士が回復しました。',
+      details: event.knights.map(({ characterId, conditions }) => ({
+        label: CHARACTER_MAP[characterId]?.name ?? characterId, value: `${conditions.map((kind) => CONDITION_LABELS[kind]).join('・')}が治った`,
+      })),
+      knights: event.knights.map((k) => k.characterId),
+    }
+  }
   if (event.kind === 'mercenaryRenewal') {
     const info = CHARACTER_MAP[event.characterId]?.mercenaryInfo
     return {

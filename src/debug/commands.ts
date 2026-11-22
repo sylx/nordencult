@@ -8,7 +8,7 @@ import { TECH_LIST, TECH_MAP } from '../data/techs'
 import { UNIT_TYPE_MAP } from '../data/unitTypes'
 import { SCENES, isDialogueId, type DialogueId } from '../dialogue'
 import {
-  abilitiesOf, awayReason, createInitialState, battlesOf, characterOf, charactersIn, cityEvents, cityRecords, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
+  abilitiesOf, recordMerits, awayReason, createInitialState, battlesOf, characterOf, charactersIn, cityEvents, cityRecords, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
   debugSetMercenarySoldiers, debugSetStanding, endFactionTurn, setFlag, factionPower, governorOf, isMercenary, isPlayerFaction, isRecovering, isRuler, addPrisonerOrder, cancelPrisonerOrder, debugExecute, debugSetPrisonerMonths, executionDeserters, executionGrudges, holderOf, persuadeChance, persuadeFactors, persuaderProblem, persuaders, prisonerActionOf, prisonerProblem, prisonerRecords, relationTo, succeed, successorCandidates, mercenaryAt, movementOf, ownerOf, prisonerMonths, prisonerMovementOf, prisonersIn, relicsOf, researchOf, researchOutput, resolveBattle, rulerOf, turnOrder, unitTypesOf, viewFaction,
   type BattleFate, type BattleSide, type BattleWinner, type CityChronicleEvent, type CityConstruction, type CityLogStat, type CityId, type DebugCityField, type FactionId, type GameState, type GameStore, type RelicItem,
 } from '../game'
@@ -17,6 +17,7 @@ import {
 } from '../save'
 import { playDialogue } from '../scenes/playDialogue'
 import type { SceneNavigator } from '../scenes/types'
+import { KNIGHT_GROWTH_COMMANDS, MERIT_COMMAND, meritCells } from './growthCommands'
 import { DebugError, helpLines, type DebugArg, type DebugCandidate, type DebugCommand } from './shell'
 import { table } from './text'
 
@@ -544,7 +545,7 @@ export const DEBUG_COMMANDS: readonly Command[] = [
     ],
   },
   {
-    name: 'knight', summary: '騎士を見る・捕虜にする',
+    name: 'knight', summary: '騎士を見る・捕虜にする・成長と状態を見る・変える',
     subcommands: [
       {
         name: 'list', summary: '勢力に仕える騎士の都市・率いる兵種・装備', args: [viewedFactionArg],
@@ -591,19 +592,23 @@ export const DEBUG_COMMANDS: readonly Command[] = [
           const fought = battlesOf(state, id)
           if (fought.length === 0) return `${characterOf(state, id)?.name ?? id} の参戦の記録はありません`
           return table([
-            ['ターン', '年月', '都市', '側', '勝敗', '兵種', '兵', '結末'],
+            ['ターン', '年月', '都市', '側', '勝敗', '兵種', '兵', '結末', '勲功', '順位'],
             ...fought.map(({ battle, unit }) => {
               const side = unit?.side ?? 'defender'
+              // The knight's 勲功 with the commander's share of the units led indirectly (recordMerits)
+              const merit = recordMerits(battle).find((m) => m.side === side && m.characterId === id)?.merit
               return [
                 `${battle.turn}`, dateLabel(battle.turn), cityLabel(battle.cityId), `${SIDE_LABELS[side]}${unit?.commander ? '（軍団長）' : ''}`,
                 battle.winner === side ? '勝ち' : '負け',
                 unit ? UNIT_TYPE_MAP[unit.unitType]?.name ?? unit.unitType : '—', unit ? `${unit.soldiers} → ${unit.left}` : '—',
                 unit ? `${FATE_LABELS[unit.fate]}${unit.captured ? '・捕縛' : ''}` : '戦闘なしで捕縛',
+                ...meritCells(merit, (battle.meritRanks?.indexOf(id) ?? -1) + 1),
               ]
             }),
           ])
         },
       },
+      ...KNIGHT_GROWTH_COMMANDS,
       {
         name: 'imprison', summary: '騎士を都市の捕虜にする（元の勢力のまま。傭兵と移動中の騎士はできない）', args: [knightArg, cityArg],
         run: ([id, cityId], { store }) => {
@@ -852,6 +857,7 @@ export const DEBUG_COMMANDS: readonly Command[] = [
       },
     ],
   },
+  MERIT_COMMAND,
   {
     name: 'battle', summary: '戦闘を決着させる・記録を見る',
     subcommands: [
@@ -876,11 +882,12 @@ export const DEBUG_COMMANDS: readonly Command[] = [
           if (!battle) throw new DebugError(`戦闘 ${id} の記録はありません`)
           return [
             ...table([
-              ['側', '騎士', '兵種', '兵', '結末'],
+              ['側', '騎士', '兵種', '兵', '結末', '部隊の勲功', '順位'],
               ...battle.units.map((u) => [
                 `${SIDE_LABELS[u.side]}${u.commander ? '（軍団長）' : ''}`,
                 u.knightId === null ? '（間接）' : u.name ?? characterOf(state, u.knightId)?.name ?? u.knightId,
                 UNIT_TYPE_MAP[u.unitType]?.name ?? u.unitType, `${u.soldiers} → ${u.left}`, `${FATE_LABELS[u.fate]}${u.captured ? '・捕縛' : ''}`,
+                ...meritCells(u.merit, u.knightId ? (battle.meritRanks?.indexOf(u.knightId) ?? -1) + 1 : 0),
               ]),
             ]),
             ...(battle.captives ? [`戦闘なしで捕縛: ${knightNames(battle.captives)}`] : []),

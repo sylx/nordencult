@@ -14,7 +14,7 @@ import { SIDE_TEAM } from '../deployment';
 import { rangeBonus, type BattleFacilities, type SideFacilities } from '../facilities';
 import type { RetreatDestination, RetreatDestinations, RetreatReport } from '../retreat';
 import type { UnitStatus } from '../unitStatus';
-import type { BattleOutcome, CommanderLoss } from '../victory';
+import type { BattleOutcome, CommanderLoss, UnitTally } from '../victory';
 import type { WipeoutReport } from '../wipeout';
 
 /** 軍が行動する順（防衛側が先）。部隊のいない軍は飛ばす */
@@ -51,6 +51,8 @@ export interface BattleState {
   retreated: RetreatReport[];
   /** この戦闘で殲滅されたユニット（順に） */
   wipedOut: WipeoutReport[];
+  /** 部隊ごとの働き（攻撃した・攻撃を受けた・殲滅した回数。一度も無い部隊は入らない。戦場からいなくなっても残す） */
+  tallies: Map<UnitData, UnitTally>;
   /** 全滅で負けにする陣営（戦闘が始まったときに部隊のいた陣営） */
   judged: Set<DeploySide>;
   /** 軍団長の部隊が殲滅された・退却した陣営と、そのこと */
@@ -83,6 +85,7 @@ export function createBattleState(map: HexMap, statuses: Map<UnitData, UnitStatu
     goneLeaders: new Map(),
     retreated: [],
     wipedOut: [],
+    tallies: new Map(),
     judged: new Set(),
     fallen: new Map(),
     outcome: null,
@@ -141,6 +144,13 @@ export function nextTeam(state: BattleState, after: TeamId | null): TeamId {
     if (teams.has(team)) return team;
   }
   return after ?? TURN_ORDER[0];
+}
+
+/** unit の働きに数える（attacks: 攻撃した、attacked: 攻撃を受けた、kills: 殲滅した） */
+export function tally(state: BattleState, unit: UnitData, kind: keyof UnitTally): void {
+  let t = state.tallies.get(unit);
+  if (!t) state.tallies.set(unit, (t = { attacks: 0, attacked: 0, kills: 0 }));
+  t[kind] += 1;
 }
 
 /** 戦場からユニットを除く（騎士の名前は記録に残す） */

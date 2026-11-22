@@ -19,12 +19,12 @@ import { SIDE_TEAM } from '../deployment';
 import { DEFAULT_INTERVALS, firesOn, FORTRESS_CANNON_RANGE, type FiringFacility } from '../facilities';
 import { applyMorale } from '../morale';
 import { moveRange, nearCastle, nearStronghold } from '../movement';
-import { judgeBattle, loserOf, sideUnits, type BattleOutcome, type CapturedUnit } from '../victory';
+import { judgeBattle, loserOf, sideUnits, type BattleOutcome, type CapturedUnit, type UnitTallyReport } from '../victory';
 import type { WipeoutReport } from '../wipeout';
 import { wipeOut } from './action';
 import { newPlan, type Plan } from './plan';
 import { pick, type Rng } from './rng';
-import { castleLocked, facilitiesOf, markFallen, nextTeam, removeUnits, sideOf, strongholdLocked, TURN_ORDER, type BattleState } from './state';
+import { castleLocked, facilitiesOf, markFallen, nextTeam, removeUnits, sideOf, strongholdLocked, tally, TURN_ORDER, type BattleState } from './state';
 
 /** 番の終わりに施設が撃った 1 発 */
 export interface FacilityReport {
@@ -145,6 +145,7 @@ export function fireFacility(state: BattleState, kind: FiringFacility, side: Dep
   const result = facilityResult(state.map, kind, { unit: target, status, pos: target }, randomRoll(rng));
   status.soldiers -= result.damage;
   applyMorale(status, result.morale.defender);
+  tally(state, target, 'attacked');
   const destroyed = status.soldiers <= 0;
   const w = destroyed ? wipeOut(state, { wipeouts: [] }, target, status, target, null, [], rng) : null;
   if (w) {
@@ -207,7 +208,9 @@ export function endBattle(state: BattleState, judged: BattleOutcome): BattleOutc
   const captives = [...state.retreated.map((r) => ({ ...r, cause: 'retreat' as const })), ...state.wipedOut.map((w) => ({ ...w, cause: 'wipeout' as const }))]
     .filter((r) => r.captured && r.unit.team === loser)
     .map(({ unit, troopId, status, turn, cause }): CapturedUnit => ({ unit, troopId, status, turn, cause }));
-  const outcome: BattleOutcome = { ...judged, remaining, captives };
+  // 働き: 初めて数えた順（戦場からいなくなった部隊も tallies に残る）
+  const tallies = [...state.tallies].map(([unit, t]): UnitTallyReport => ({ unit, troopId: state.troopIds.get(unit) ?? null, ...t }));
+  const outcome: BattleOutcome = { ...judged, remaining, captives, tallies };
   state.outcome = outcome;
   return outcome;
 }

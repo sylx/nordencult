@@ -17,12 +17,14 @@ import {
 } from './queries'
 import { rejoinCity, runRoaming, wanderer } from './roaming'
 import type {
-  ArmyUnit, Battle, BattleEndReason, BattleReport, BattleRetreat, BattleSide, BattleSurvivor, BattleWinner, BattleWipeout, CharacterId,
+  ArmyUnit, Battle, BattleEndReason, BattleReport, BattleRetreat, BattleSide, BattleSurvivor, BattleTally, BattleWinner, BattleWipeout, CharacterId,
   CharacterMove, CharacterState, Chronicle, CityId, CityState, DefenseDraft, Entry, GameState, GovernorAppointment, Imprisonment,
   InvasionOrder, MercenaryState, PrisonerOrder, SoldierReturn, SupplyReturn,
 } from './types'
 import { withoutRelicItem } from './relics/box'
 import { releaseEquipment } from './relics/equipment'
+import { growFromBattle } from './growth/battleGrowth'
+import { battleMeritUnits, knightMerits, unitMerits } from './growth/merit'
 import { isSummon } from './summons/character'
 import { releaseSummons, removeSummons, withSummonHp } from './summons/summons'
 import { neighbours } from './world'
@@ -343,11 +345,14 @@ function startTurn(state: GameState): GameState {
  * - The captured city: the attacking commander, when they entered it.
  * - Each city knights retreated, went back or rejoined to, if it has no lord: the commander of
  *   their side when they are there, or else one of the faction's knights there at random.
+ * Last, what each unit did (`tallies`: battle-runtime's; none when decided without fighting it out) makes the knights'
+ * 勲功, which gives them combat experience, and knights whose units were wiped out may be injured (growFromBattle,
+ * every faction's alike); the report keeps both (merits), the chronicle the units' merit and 勲功第一〜第三.
  */
 export function resolveBattle(
   state: GameState, battleId: string, winner: BattleWinner, retreats: readonly BattleRetreat[] = [],
   reason: BattleEndReason | null = null, wipeouts: readonly BattleWipeout[] = [], random: () => number = Math.random,
-  survivors?: readonly BattleSurvivor[],
+  survivors?: readonly BattleSurvivor[], tallies: readonly BattleTally[] = [],
 ): GameState {
   const battle = state.march?.current
   if (!state.march || !battle || battle.id !== battleId) throw new GameRuleError(`戦闘 ${battleId} は進行中ではありません`)
@@ -599,9 +604,13 @@ export function resolveBattle(
   }
   const mercenaries: Record<CharacterId, MercenaryState> = { ...state.mercenaries }
   for (const [id, soldiers] of mercenaryLeft) mercenaries[id] = { ...mercenaries[id], soldiers }
+  const merits = unitMerits(battle, tallies)
+  const meritRanks = knightMerits(battleMeritUnits(battle, tallies), { attacker: attacker.commander, defender: defender.commander }, winner)
+    .flatMap((m) => (m.rank ? [m.characterId] : []))
   const record = battleRecord({
     turn: state.turn, battle, winner, reason, retreats, wipeouts, remaining, prisoners, captives,
     summonNames: Object.fromEntries(Object.entries(report.summons).map(([id, summon]) => [id, summon.name])),
+    merits, meritRanks,
   })
   let chronicle: Chronicle = { ...state.chronicle, battles: [...state.chronicle.battles, record] }
   if (winner === 'attacker') chronicle = withCityEvent(chronicle, cityId, { turn: state.turn, kind: 'captured', from: defender.factionId, by: attacker.factionId })
@@ -623,7 +632,10 @@ export function resolveBattle(
     ? destroyFaction(resolved, lost, cityId, attacker.factionId, Object.keys(state.characters).filter((id) => state.characters[id].factionId === lost))
     : resolved
   // The relics those captured, wandering or released wore stay in the box of the faction they served; summoned units serving nobody are gone
-  return releaseSummons(releaseEquipment(destroyed))
+  const settled = releaseSummons(releaseEquipment(destroyed))
+  // Last (its rolls after every other of the battle's): the knights' 勲功, the experience it gives them and the injuries of those wiped out
+  const grown = growFromBattle(settled, battle, winner, tallies, wipeouts, random)
+  return { ...grown.state, lastBattle: { ...report, tallies: [...tallies], merits: grown.merits } }
 }
 
 /** The event told to the player is dropped */

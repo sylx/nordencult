@@ -403,7 +403,8 @@ describe('battle results', () => {
     ]
     const marching = startNextBattle(endStrategyPhase(invadeAmbaria()))
     const state = resolveBattle(marching, marching.march!.current!.id, 'defender', [], null, wipeouts)
-    expect(state.characters['015']).toEqual({ cityId: AMBARIA, factionId: 'carta', prisoner: true, capturedTurn: 1 })
+    // Wiped out, they may be injured too (conditions: undefined leaves that out of the comparison)
+    expect({ ...state.characters['015'], conditions: undefined }).toEqual({ cityId: AMBARIA, factionId: 'carta', prisoner: true, capturedTurn: 1 })
     expect(state.lastBattle?.prisoners).toEqual([{ characterId: '015', cityId: AMBARIA }])
     expect(state.lastBattle!.moves.filter((m) => m.characterId === '015' || m.characterId === '016')).toEqual([
       { characterId: '016', kind: 'return', from: FLUEN, to: FLUEN },

@@ -1,8 +1,9 @@
-import { battleStyleOf, troopStatus, type Portrait, type SpellId, type Troop, type TroopFactory, type UnitStatus } from '@norden/battle-runtime'
+import { battleStyleOf, troopStatus, type Portrait, type SpellId, type Troop, type TroopFactory, type UnitStatus, type UnitTallyReport } from '@norden/battle-runtime'
+import { SIDE_TEAM } from '@norden/battle-runtime/rules'
 import type { UnitType } from '@norden/map-runtime/core/units'
 import type { Character } from '../../data/character'
 import { characterSheet } from '../../data/characterSheets'
-import { characterOf, hasOwnSoldiers, ownMorale, unitAbilities, type Battle, type BattleSide, type CharacterId, type GameState } from '../../game'
+import { characterOf, hasOwnSoldiers, ownMorale, unitAbilities, type Battle, type BattleSide, type BattleTally, type CharacterId, type GameState } from '../../game'
 
 /** Abilities of the leader of units nobody leads (the garrison of a city without knights). Provisional */
 const GARRISON_LEADER = { leadership: 40, strength: 40, intelligence: 40 }
@@ -70,4 +71,20 @@ export function battleTroops(
     })
   }
   return { troops, knightOf: (status) => knights.get(status) ?? null }
+}
+
+/**
+ * What each unit did, for resolveBattle: by its index in its side's army. A knight's unit is found by the knight; the
+ * n-th unit led indirectly (troop id `<side>-indirect-<n>`: battleTroops) is the n-th of the army without a knight
+ */
+export function toBattleTallies(battle: Battle, tallies: readonly UnitTallyReport[]): BattleTally[] {
+  return tallies.flatMap((t): BattleTally[] => {
+    const side: BattleSide = t.unit.team === SIDE_TEAM.attacker ? 'attacker' : 'defender'
+    const units = battle[side].units
+    const indirect = t.troopId && /^(?:attacker|defender)-indirect-(\d+)$/.exec(t.troopId)
+    const unitIndex = indirect
+      ? units.map((u, i) => (u.knightId === null ? i : -1)).filter((i) => i >= 0)[Number(indirect[1]) - 1] ?? -1
+      : units.findIndex((u) => u.knightId !== null && u.knightId === t.troopId)
+    return unitIndex >= 0 ? [{ side, unitIndex, attacks: t.attacks, attacked: t.attacked, kills: t.kills }] : []
+  })
 }

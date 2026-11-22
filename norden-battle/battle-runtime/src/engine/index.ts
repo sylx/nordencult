@@ -17,6 +17,7 @@ export {
   retreatDestinations,
   sideOf,
   strongholdLocked,
+  tally,
   TURN_ORDER,
 } from './state';
 export type { BattleSetup, BattleState, RoutState } from './state';

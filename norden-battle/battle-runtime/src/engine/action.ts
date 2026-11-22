@@ -30,7 +30,7 @@ import type { UnitStatus } from '../unitStatus';
 import { wipeoutCaptureChance, type WipeoutReport } from '../wipeout';
 import { isDone, moveCost, planCost, planned, turnStart, type Plan, type PlannedAttack } from './plan';
 import { chance, randInt, type Rng } from './rng';
-import { markFallen, rangeBonusAt, removeUnits, retreatDestinations, type BattleState } from './state';
+import { markFallen, rangeBonusAt, removeUnits, retreatDestinations, tally, type BattleState } from './state';
 
 /** 鼓舞で回復する士気（この範囲の整数） */
 export const INSPIRE_MIN = 10;
@@ -238,6 +238,8 @@ export function resolveIntercept(state: BattleState, run: ActionRun, phase: Extr
   applyMorale(plan.status, result.morale.defender);
   applyMorale(ss, result.morale.attacker);
   ss.intercepting = false;
+  tally(state, phase.shooter, 'attacks');
+  tally(state, plan.unit, 'attacked');
   report.lost = plan.status.soldiers <= 0;
   // 移動していたユニットは、撃たれた HEX（at）で殲滅される
   if (report.lost) wipeOut(state, report, plan.unit, plan.status, phase.at, phase.shooter, [], rng);
@@ -304,6 +306,9 @@ export function resolveStrike(state: BattleState, run: ActionRun, rng: Rng): Att
   }
   plan.status.attacked = true;
   plan.status.justAttacked = true;
+  // 働き: 攻撃した（目標の無い攻撃も）。目標は攻撃を受けた（反撃はどちらにも数えない）
+  tally(state, plan.unit, 'attacks');
+  if (target && ts) tally(state, target, 'attacked');
   // クールタイム: 使った次の自分の番から cooldown 回の番は使えない（番が始まるたびに減らすので 1 多く入れる）
   if (def.cooldown > 0) plan.status.cooldowns[attack.id] = def.cooldown + 1;
   if (ts && ts.soldiers > 0) inflict(ts, def, rng);
@@ -410,6 +415,8 @@ export function wipeOut(
   exclude: readonly UnitData[],
   rng: Rng,
 ): WipeoutReport {
+  // 働き: 殲滅した敵の部隊（味方の巻き添えで殲滅したときは数えない）
+  if (by && by.team !== unit.team) tally(state, by, 'kills');
   const enemies = adjacentEnemies(state.map, unit, pos).filter((u) => !exclude.includes(u)).length;
   const captureChance = wipeoutCaptureChance(enemies, status.uncapturable);
   const w: WipeoutReport = {
@@ -441,6 +448,8 @@ function applySplash(state: BattleState, report: ExecuteReport, shooter: Combata
     const result = splashResult(map, shooter, { unit, status, pos: unit }, id, randomRoll(rng));
     status.soldiers -= result.damage;
     applyMorale(status, result.morale.defender);
+    // 働き: 敵の巻き添えも攻撃を受けたうち（撃った側の攻撃の回数は目標への攻撃の 1 回だけ）
+    if (unit.team !== shooter.unit.team) tally(state, unit, 'attacked');
     const destroyed = status.soldiers <= 0;
     if (!destroyed) inflict(status, attack, rng);
     if (destroyed) wipeOut(state, report, unit, status, unit, shooter.unit, [], rng);

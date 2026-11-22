@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { addOrder, createGameStore, createInitialState, endFactionTurn, isMercenary, prisonersIn, researchOf, startConstruction, startNextBattle, wanderer, type GameStore } from '../game'
+import { addOrder, BALANCE, createGameStore, createInitialState, endFactionTurn, isMercenary, prisonersIn, researchOf, startConstruction, startNextBattle, wanderer, type GameStore } from '../game'
 import { playing } from '../game/testing'
 import { memoryStorage, SAVE_VERSION } from '../save'
 import { setDialogueStarter } from '../scenes/playDialogue'
@@ -435,6 +435,22 @@ describe('commands', () => {
     expect(store.getState().flags).toEqual({ 'travelingMerchant:offended': true })
     expect(() => run('flag set met yes')).toThrow(DebugError)
     expect(() => run('flag set met 1')).toThrow('<シーン id>:<名前>')
+  })
+
+  it('shows a knight\'s growth, adds experience, injures, sickens and heals them (M012)', () => {
+    const { store, run } = setup()
+    expect(run('knight growth 016').join('\n')).toMatch(/成長度\s+3（倍率 10・既定）/)
+    expect(run(`knight exp 016 cavalry ${BALANCE.UNIT_LEVEL_EXP[0]}`)[0]).toContain('騎兵 LV1')
+    expect(store.getState().characters['016'].growth?.combat.cavalry).toBe(BALANCE.UNIT_LEVEL_EXP[0])
+    expect(run('knight exp 016 domestic 10')[0]).toContain('内政の経験値 10')
+    expect(() => run('knight exp 016 landsknecht 10')).toThrow(DebugError)
+    run('knight injure 016')
+    expect(store.getState().characters['016'].conditions?.injured?.until).toBe(1 + BALANCE.INJURY_MONTHS)
+    run('knight sicken 016 1')
+    expect(run('knight growth 016').join('\n')).toContain('負傷（あと3ヶ月）・病気（あと1ヶ月）')
+    run('knight heal 016')
+    expect(store.getState().characters['016'].conditions).toBeUndefined()
+    expect(run('merit last')).toEqual(['直前の戦闘はありません'])
   })
 
   it('lists every command in help', () => {

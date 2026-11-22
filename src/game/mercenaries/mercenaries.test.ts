@@ -500,7 +500,8 @@ describe('after a battle', () => {
       [{ side: 'attacker', knightId: '015', soldiers: 10 }])
     // They remember whom they were wiped out serving
     expect(state.mercenaries[BARREL]).toEqual({ soldiers: 0, contract: null, dealings: { carta: ['hired', 'wipedOut'] } })
-    expect(state.characters[BARREL]).toEqual({ cityId: null, factionId: null, roaming: AMBARIA })
+    // A roll of 0 injures them too: a mercenary is injured as any knight is (M012), though they never grow
+    expect(state.characters[BARREL]).toEqual({ cityId: null, factionId: null, roaming: AMBARIA, conditions: { injured: { until: state.turn + BALANCE.INJURY_MONTHS } } })
     expect(isRecovering(state, BARREL)).toBe(true)
     expect(state.mercenaryStanding.carta).toBe(standing + BALANCE.STANDING_WIPED_OUT)
     expect(state.lastBattle?.moves).toContainEqual({ characterId: BARREL, kind: 'released', from: FLUEN, to: null })
@@ -638,8 +639,9 @@ describe('放浪', () => {
     const fallen = resolveBattle(marching, battle.id, 'attacker', [], null, [
       { side: 'defender', knightId: first, captured: false, to: null }, { side: 'defender', knightId: second, captured: true, to: null },
     ])
-    expect(fallen.characters[first]).toEqual({ cityId: null, factionId: null, roaming: 'P000', grudge: 'leonis' })
-    expect(fallen.characters[second]).toEqual({ cityId: 'P000', factionId: null, prisoner: true, capturedTurn: 1 })
+    // Wiped out, they may be injured too (conditions: undefined leaves that out of the comparison)
+    expect({ ...fallen.characters[first], conditions: undefined }).toEqual({ cityId: null, factionId: null, roaming: 'P000', grudge: 'leonis' })
+    expect({ ...fallen.characters[second], conditions: undefined }).toEqual({ cityId: 'P000', factionId: null, prisoner: true, capturedTurn: 1 })
     expect(fallen.lastBattle?.moves).toContainEqual(expect.objectContaining({ characterId: first, kind: 'wander' }))
   })
 

@@ -3,7 +3,7 @@ import { SettingsIcon, Tooltip } from 'norden-ui'
 import { battleEndSong, playBgm } from '../../audio/bgm'
 import {
   BattleScreen, lineBarks, mathRng, SIDE_TEAM, type BarkSource, type BattleCutInTexts, type BattleFactions, type BattleOutcome,
-  type Player, type RemainingUnit, type RetreatDestinations, type RetreatReport, type UnitStatus, type WipeoutReport,
+  type Player, type RemainingUnit, type RetreatDestinations, type RetreatReport, type UnitStatus, type UnitTallyReport, type WipeoutReport,
 } from '@norden/battle-runtime'
 import { cpuPlayer } from '@norden/battle-runtime/cpu'
 import type { TeamId } from '@norden/map-runtime/core/units'
@@ -20,7 +20,7 @@ import { useScene } from '../sceneContext'
 import type { SceneProps } from '../types'
 import { runAutoBattle, setupAutoBattle, type AutoBattleResult } from './autoBattle'
 import { loadBattleMap, type BattleMap } from './battleMap'
-import { battleTroops } from './battleTroops'
+import { battleTroops, toBattleTallies } from './battleTroops'
 import './BattleScene.css'
 
 /** The side a faction the player plays fights on (the attacker when both are); null when the battle is between others */
@@ -167,21 +167,22 @@ function Battlefield({ battle }: { battle: Battle }) {
   /** Hands the battle to resolveBattle and goes to the result */
   const settle = (
     winner: BattleWinner, reason: BattleOutcome['reason'] | null, remaining: readonly RemainingUnit[] | undefined,
-    retreated: readonly BattleRetreat[], wipedOut: readonly BattleWipeout[],
+    retreated: readonly BattleRetreat[], wipedOut: readonly BattleWipeout[], tallies: readonly UnitTallyReport[] = [],
   ) => {
     const survivors = remaining && toBattleSurvivors(battle, remaining)
-    update((s) => resolveBattle(s, battle.id, winner, retreated, reason, wipedOut, Math.random, survivors))
+    const done = toBattleTallies(battle, tallies)
+    update((s) => resolveBattle(s, battle.id, winner, retreated, reason, wipedOut, Math.random, survivors, done))
     goTo('battleResult', { battleId: battle.id })
   }
 
   /** The battle decided on the battlefield (`outcome`, with the units left there) or by the debug buttons (every unit left as it started) */
   const decide = (winner: BattleWinner, outcome?: BattleOutcome) =>
-    settle(winner, outcome?.reason ?? null, outcome?.remaining, retreats, wipeouts)
+    settle(winner, outcome?.reason ?? null, outcome?.remaining, retreats, wipeouts, outcome?.tallies)
 
   /** A battle decided without drawing it. Not decided within the turns it is fought for, the defenders held the city */
-  const decideAuto = ({ outcome, retreated, wipedOut, remaining }: AutoBattleResult) =>
+  const decideAuto = ({ outcome, retreated, wipedOut, remaining, tallies }: AutoBattleResult) =>
     settle(outcome?.winner ?? 'defender', outcome?.reason ?? null, remaining,
-      retreated.map((r) => toBattleRetreat(battle, r)), wipedOut.map((w) => toBattleWipeout(battle, w)))
+      retreated.map((r) => toBattleRetreat(battle, r)), wipedOut.map((w) => toBattleWipeout(battle, w)), tallies)
 
   // The battle between CPU factions fought out without drawing it, once the map is loaded
   const latestDecideAuto = useRef(decideAuto)

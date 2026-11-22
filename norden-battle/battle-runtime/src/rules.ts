@@ -18,4 +18,4 @@ export { FACILITY_NAMES } from './facilities';
 export type { SideFacilities } from './facilities';
 export type { RetreatDestinations } from './retreat';
 export { BATTLE_END_REASON_NAMES } from './victory';
-export type { BattleEndReason, BattleOutcome } from './victory';
+export type { BattleEndReason, BattleOutcome, UnitTally, UnitTallyReport } from './victory';

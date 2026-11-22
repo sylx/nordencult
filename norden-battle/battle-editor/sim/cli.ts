@@ -191,10 +191,17 @@ interface Tally {
   /** 同じ所を行き来した回数（部隊の番の終わりの位置が 2 つ前の番と同じで 1 つ前と違い、その 2 つの番に攻撃していない） */
   backAndForth: number;
   sides: Record<Side, SideStats>;
+  /** 部隊の働き（engine の tallies）: 配備した部隊 1 つごとの攻撃・被攻撃・殲滅の回数と勲功（勝敗別） */
+  works: { won: boolean; type: UnitType; attacks: number; attacked: number; kills: number }[];
 }
 
+/** ゲーム（ルートの src/game/economy/balance.ts の MERIT_*）の勲功の配点。表に出すためだけの写し */
+const MERIT_POINTS = { attacks: 2, attacked: 1, kills: 4 };
+const meritOfWork = (w: { attacks: number; attacked: number; kills: number }) =>
+  w.attacks * MERIT_POINTS.attacks + w.attacked * MERIT_POINTS.attacked + w.kills * MERIT_POINTS.kills;
+
 function newTally(label: string): Tally {
-  return { label, runs: 0, wins: { attacker: 0, defender: 0 }, reasons: new Map(), stalled: 0, turns: [], actions: 0, byType: new Map(), backAndForth: 0, sides: { attacker: newSideStats(), defender: newSideStats() } };
+  return { label, runs: 0, wins: { attacker: 0, defender: 0 }, reasons: new Map(), stalled: 0, turns: [], actions: 0, byType: new Map(), backAndForth: 0, sides: { attacker: newSideStats(), defender: newSideStats() }, works: [] };
 }
 
 const sideOfTeam = (team: TeamId): Side => (team === SIDE_TEAM.attacker ? 'attacker' : 'defender');
@@ -363,6 +370,11 @@ function simulate(t: Tally, source: MapData, area: string, args: Args, rosters: 
     }
     t.backAndForth += bf.length;
     countLosses(t, state);
+    // 部隊の働き: 配備した部隊すべて（一度も数えなかった部隊は 0）
+    for (const unit of state.troopIds.keys()) {
+      const w = state.tallies.get(unit) ?? { attacks: 0, attacked: 0, kills: 0 };
+      t.works.push({ won: !!result.outcome && SIDE_TEAM[result.outcome.winner] === unit.team, type: unit.type, ...w });
+    }
     t.runs++;
     t.actions += result.actions;
     t.turns.push(result.turn);
@@ -446,6 +458,33 @@ function report(t: Tally): void {
         .map(([type, s]) => [UNIT_DEFS[type].name, { 与えた: Math.round(s.dealt / t.runs), 受けた: Math.round(s.taken / t.runs), 味方へ: Math.round(s.friendly / t.runs), 殲滅された: (s.wipedOut / t.runs).toFixed(2) }]),
     ),
   );
+  reportWorks(t.works);
+}
+
+/** 部隊 1 つの 1 戦あたりの働きと勲功（配点 MERIT_POINTS）。勝った側・負けた側・兵種ごと */
+function reportWorks(works: Tally['works']): void {
+  if (works.length === 0) return;
+  const row = (ws: Tally['works']) => {
+    const n = Math.max(1, ws.length);
+    const merits = ws.map(meritOfWork).sort((a, b) => a - b);
+    return {
+      部隊: ws.length,
+      攻撃: (ws.reduce((s, w) => s + w.attacks, 0) / n).toFixed(2),
+      被攻撃: (ws.reduce((s, w) => s + w.attacked, 0) / n).toFixed(2),
+      殲滅: (ws.reduce((s, w) => s + w.kills, 0) / n).toFixed(2),
+      勲功平均: (merits.reduce((s, m) => s + m, 0) / n).toFixed(1),
+      勲功中央: merits[Math.floor(merits.length / 2)] ?? 0,
+      '勲功 0': pct(merits.filter((m) => m === 0).length, ws.length),
+    };
+  };
+  console.log(`部隊の働き（1 戦・1 部隊あたり。勲功の配点: 攻撃 ${MERIT_POINTS.attacks}・被攻撃 ${MERIT_POINTS.attacked}・殲滅 ${MERIT_POINTS.kills}）`);
+  const types = [...new Set(works.map((w) => w.type))];
+  console.table({
+    すべて: row(works),
+    勝った側: row(works.filter((w) => w.won)),
+    負けた側: row(works.filter((w) => !w.won)),
+    ...Object.fromEntries(types.map((type) => [UNIT_DEFS[type].name, row(works.filter((w) => w.type === type))])),
+  });
 }
 
 /** 対戦シミュレータの本体。mapsDir は assets/maps/ */
@@ -492,6 +531,7 @@ export function main(argv: readonly string[], mapsDir: string): void {
     total.turns.push(...t.turns);
     total.stalled += t.stalled;
     total.backAndForth += t.backAndForth;
+    total.works.push(...t.works);
     addSideStats(total.sides.attacker, t.sides.attacker);
     addSideStats(total.sides.defender, t.sides.defender);
     total.wins.attacker += t.wins.attacker;

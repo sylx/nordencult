@@ -1,4 +1,4 @@
-import type { RemainingUnit, RetreatReport, WipeoutReport } from '@norden/battle-runtime'
+import type { RemainingUnit, RetreatReport, UnitTallyReport, WipeoutReport } from '@norden/battle-runtime'
 import {
   createBattleState, runTeamTurn, runTurnEnd, startBattle, type BattleState, type Player, type Rng, type SimOptions,
 } from '@norden/battle-runtime/engine'
@@ -20,6 +20,8 @@ export interface AutoBattleResult {
   wipedOut: readonly WipeoutReport[]
   /** The units left on the battlefield (outcome.remaining, or every unit when not decided) */
   remaining: readonly RemainingUnit[]
+  /** What each unit did (outcome.tallies, or as far as it went when not decided) */
+  tallies: readonly UnitTallyReport[]
 }
 
 /**
@@ -66,5 +68,6 @@ export async function runAutoBattle(
     const status = state.statuses.get(unit)
     return status ? [{ unit, troopId: state.troopIds.get(unit) ?? null, status }] : []
   })
-  return { outcome, retreated: state.retreated, wipedOut: state.wipedOut, remaining }
+  const tallies = outcome?.tallies ?? [...state.tallies].map(([unit, t]) => ({ unit, troopId: state.troopIds.get(unit) ?? null, ...t }))
+  return { outcome, retreated: state.retreated, wipedOut: state.wipedOut, remaining, tallies }
 }

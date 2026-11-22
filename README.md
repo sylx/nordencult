@@ -304,7 +304,10 @@ BGM の音量を 0 にすると、シンセの処理を AudioContext ごと止�
 - 経験値（`CharacterState.growth`）は、戦闘の経験値（兵科ごと）と内政の経験値に分けて通算で持ちます。兵科 LV と伸びの系統（武芸・魔術・内政）の経験値は、通算から出します（持たない）
 - 負傷・病気は `CharacterState.conditions` に、治るターンと一緒に持ちます
 - 鼓舞はその都度の条件（政治 80 以上の政治家・政治 70 以上の君主。政治は伸びを足し、状態の下げは掛けない値）、方円・鉄壁・専門は騎士データの欄（norden-data で付ける）
-- 成長の値（成長度の倍率・しきい値）は `balance.ts` の仮の値です
+- 戦闘の後（`resolveBattle` の最後）: battle-runtime が数えた部隊ごとの攻撃・被攻撃・殲滅（`BattleOutcome.tallies` → `BattleTally`）から勲功を出し（騎士のいない部隊の半分は軍団長に）、勲功 × 成長度の倍率を、その兵科の戦闘の経験値にします。殲滅された部隊の騎士は確率で負傷します。結果は `BattleReport.merits`、記録は `BattleRecordUnit.merit`・`BattleRecord.meritRanks`
+- 経済の処理の最後（`runGrowth`）: 治る月が来た負傷・病気を外し、領主・担当官に内政の経験値を配ります。プレイヤーの勢力には `KnightGrew`・`KnightRecovered` で知らせます
+- 傭兵と召喚ユニットは経験値を得ません（傭兵も負傷はします）。CPU の勢力の騎士も同じ決まりで伸びます
+- 成長の値（勲功の配点・成長度の倍率・しきい値）は `balance.ts` にあり、M012-09 でシミュレーションの数字から決めました（バランス調整で見直す）。デバッグコンソールの `knight growth`・`knight exp`・`knight injure`・`knight sicken`・`knight heal`・`merit last` で見て変えられます
 
 ## セーブとロード
 

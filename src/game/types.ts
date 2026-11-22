@@ -459,6 +459,8 @@ export interface BattleRecord {
   units: readonly BattleRecordUnit[]
   /** Knights captured in a city taken without a battle (they led no unit); none when omitted */
   captives?: readonly CharacterId[]
+  /** 勲功第一〜第三 of the side that won (knightMerits). None when omitted (nobody gained any, or a battle before M012) */
+  meritRanks?: readonly CharacterId[]
 }
 
 /**
@@ -482,6 +484,8 @@ export interface BattleRecordUnit {
   fate: BattleFate
   /** The knight was taken prisoner (by the side that won) */
   captured?: true
+  /** 勲功 of what the unit did (meritOf; a unit led indirectly has its own, half of it the commander's). None when omitted (0, or before M012) */
+  merit?: number
 }
 
 /** base*: the base values the officers raise; market・production: the effective values */
@@ -837,6 +841,52 @@ export interface BattleReport {
   summons: Readonly<Record<CharacterId, SummonState>>
   /** Summoned units lost: wiped out, or with nowhere to go out of the city lost. Gone for good */
   lostSummons: readonly CharacterId[]
+  /** What each unit did on the battlefield (battle-runtime's tallies; none: decided without fighting it out). None in a save before M012 */
+  tallies?: readonly BattleTally[]
+  /**
+   * Every knight of both sides by their 勲功, highest first (ties: the commander, then the order of the units), with
+   * what they gained by it. None in a save before M012
+   */
+  merits?: readonly KnightMerit[]
+}
+
+/** What a unit did on the battlefield (battle-runtime's UnitTally): the 勲功 comes from it (meritOf) */
+export interface BattleTally {
+  side: BattleSide
+  /** The unit's index in its side's army (Battle[side].units) */
+  unitIndex: number
+  /** 攻撃した回数 (迎撃の自動攻撃 too, not 反撃) */
+  attacks: number
+  /** 攻撃を受けた回数 (not 反撃) */
+  attacked: number
+  /** 殲滅した敵の部隊 */
+  kills: number
+}
+
+/** A knight's 勲功 in a battle and what it did for them (a mercenary and a summoned unit gain nothing by it) */
+export interface KnightMerit {
+  characterId: CharacterId
+  side: BattleSide
+  /** Their unit's merit, with the commander's share of the units they led indirectly (INDIRECT_MERIT_RATE) */
+  merit: number
+  /** 勲功第一〜第三: of the side that won, merit above 0 */
+  rank?: 1 | 2 | 3
+  /** The combat experience they gained, by unit type */
+  combatExp: Partial<Record<GrowthUnitType, number>>
+  /** The abilities that grew, by how much */
+  gains: Partial<Record<AbilityKey, number>>
+  /** The 兵科 LV they reached */
+  levelUps: readonly UnitLevelUp[]
+  /** Injured, their unit wiped out (INJURY_CHANCE) */
+  injured: boolean
+  /** The abilities of the battle they came to have (鼓舞, their 政治 grown to it) */
+  newSkills: readonly ('inspire' | 'formation' | 'ironWall')[]
+}
+
+/** A 兵科 LV a knight reached */
+export interface UnitLevelUp {
+  unitType: GrowthUnitType
+  level: number
 }
 
 /** A faction lost its last city (in a battle) and is no more: every knight of it took to wandering (放浪) */
@@ -922,4 +972,26 @@ export interface FactionCollapsed {
   cities: readonly CityId[]
 }
 
-export type GameEvent = FactionDestroyed | FactionCollapsed | RulerSucceeded | TechCompleted | RelicCompleted | MercenaryRenewal | MercenaryUnpaid
+export type GameEvent =
+  | FactionDestroyed | FactionCollapsed | RulerSucceeded | TechCompleted | RelicCompleted | MercenaryRenewal | MercenaryUnpaid | KnightGrew | KnightRecovered
+
+/**
+ * Knights of a faction the player plays whose abilities grew from serving as lords and officers (内政の経験, in the
+ * economy run starting the turn), each with what grew. One event a run for the faction
+ */
+export interface KnightGrew {
+  id: string
+  kind: 'knightGrew'
+  turn: number
+  factionId: FactionId
+  knights: readonly { characterId: CharacterId; gains: Partial<Record<AbilityKey, number>>; newSkills: readonly ('inspire' | 'formation' | 'ironWall')[] }[]
+}
+
+/** Knights of a faction the player plays who healed of 負傷・病気 (in the economy run starting the turn). One event a run for the faction */
+export interface KnightRecovered {
+  id: string
+  kind: 'knightRecovered'
+  turn: number
+  factionId: FactionId
+  knights: readonly { characterId: CharacterId; conditions: readonly (keyof CharacterConditions)[] }[]
+}

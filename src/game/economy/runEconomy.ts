@@ -13,6 +13,7 @@ import { CITY_IDS, FACTION_IDS } from '../world'
 import { AFFAIRS_BUDGET_MAX, AFFAIRS_BUDGET_MIN, SALARY } from './balance'
 import { withCityNumbers } from '../chronicle'
 import type { CharacterLookup } from '../growth/abilities'
+import { runGrowth } from '../growth/runGrowth'
 import { cityRecord, explainChanges, explainCity } from './cityLog'
 import { affairsGain, cityTechBonus, FUNDED_ROLES, officerTraining, outputOf, populationGrowth, tierOf, type BuildingBonus, type CityOutput, type PopulationGrowth } from './output'
 
@@ -141,7 +142,8 @@ function growCity(
  * 7. the relics completed in its cities and those 法王府 was asked to repair come into its box, and those its buildings
  *    completed used leave it (runRelics),
  * 8. the mercenaries not paid leave, the mercenaries recover and may ask to renew their contract (runMercenaries),
- * 9. the summoned units staying in a city get back some of their HP (recoverSummons).
+ * 9. the summoned units staying in a city get back some of their HP (recoverSummons),
+ * 10. 負傷・病気 due heal, and the lords and officers gain domestic experience (runGrowth: after the rest, its rolls last).
  * Otherwise the bonuses and the base values are those before the run (a building completed or a base raised now counts from the next).
  * `turn` is the turn starting; `random` rolls the gold the officers spend.
  * The report (lastEconomy) keeps each city's numbers before and after, and what its officers did;
@@ -185,5 +187,5 @@ export function runEconomy(state: GameState, turn: number, random: () => number 
 
   const report: EconomyReport = { turn, factions, research: research.report, cities: reports }
   const told: GameState = { ...after, lastEconomy: report, chronicle, events: [...state.events, ...research.events], serial: research.serial }
-  return recoverSummons(runMercenaries(runRelics(told, turn, reports), turn, unpaid, random))
+  return runGrowth(recoverSummons(runMercenaries(runRelics(told, turn, reports), turn, unpaid, random)), turn, random)
 }

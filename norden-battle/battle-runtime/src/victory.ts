@@ -54,6 +54,28 @@ export interface BattleOutcome {
    * 負けた陣営が捕縛したものは無効なので含まない
    */
   captives?: readonly CapturedUnit[];
+  /**
+   * 部隊ごとの働き（この戦闘で一度でも攻撃した・攻撃を受けた・殲滅した部隊。退却・殲滅した部隊も含む。初めて数えた順）。
+   * BattleApp が戦闘を終えるときに付ける。ゲームの勲功のもと
+   */
+  tallies?: readonly UnitTallyReport[];
+}
+
+/**
+ * 部隊の働き。attacks: 攻撃した回数（予約した攻撃と迎撃の自動攻撃。反撃は数えない）、attacked: 敵に攻撃を受けた回数
+ * （攻撃の目標・迎撃・巻き添え・施設の砲撃。反撃は数えない）、kills: 敵の部隊を殲滅した数（反撃で殲滅したときも）
+ */
+export interface UnitTally {
+  attacks: number;
+  attacked: number;
+  kills: number;
+}
+
+/** 部隊の働きと、その部隊 */
+export interface UnitTallyReport extends UnitTally {
+  unit: UnitData;
+  /** 配備した部隊の ID（Troop.id。マップに最初から置いてあったユニットは null） */
+  troopId: string | null;
 }
 
 /** 指揮官が捕縛された部隊と、どう捕縛されたか（retreat: 退却に失敗した、wipeout: 殲滅されて捕縛された） */

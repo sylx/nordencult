@@ -4,7 +4,7 @@ import { retreatFailChance } from '../../../norden-battle/battle-runtime/src/ret
 import { troopStatus } from '../../../norden-battle/battle-runtime/src/unitStatus'
 import { wipeoutCaptureChance } from '../../../norden-battle/battle-runtime/src/wipeout'
 import { BALANCE, type Battle, type SummonState } from '../../game'
-import { battleTroops } from './battleTroops'
+import { battleTroops, toBattleTallies } from './battleTroops'
 
 // The runtime needs a window: only what battleTroops uses of it
 vi.mock('@norden/battle-runtime', async () => import('../../../norden-battle/battle-runtime/src/unitStatus'))
@@ -77,5 +77,23 @@ describe('units not captured', () => {
     const init = { soldiers: 10, morale: 50, leadership: 1, strength: 1, intelligence: 1 }
     expect(troopStatus('infantry', { ...init, uncapturable: true }).uncapturable).toBe(true)
     expect(troopStatus('infantry', init).uncapturable).toBeUndefined()
+  })
+})
+
+describe('toBattleTallies', () => {
+  it('finds a knight\'s unit by the knight, the n-th unit led indirectly by `<side>-indirect-<n>`', () => {
+    const mixed: Battle = { ...battle, attacker: { ...battle.attacker, units: [battle.attacker.units[0], { knightId: null, unitType: 'archer', soldiers: 100 }, battle.attacker.units[1], { knightId: null, unitType: 'infantry', soldiers: 100 }] } }
+    const counts = { attacks: 1, attacked: 2, kills: 3 }
+    // The attacker is blue, the defender red (SIDE_TEAM)
+    const tally = (team: string, troopId: string | null) => ({ unit: { team } as never, troopId, ...counts })
+    expect(toBattleTallies(mixed, [
+      tally('blue', '042'), tally('blue', 'attacker-indirect-2'), tally('blue', 'attacker-indirect-1'), tally('red', 'defender-indirect-1'),
+      tally('blue', 'nobody'), tally('blue', null),
+    ])).toEqual([
+      { side: 'attacker', unitIndex: 2, ...counts },
+      { side: 'attacker', unitIndex: 3, ...counts },
+      { side: 'attacker', unitIndex: 1, ...counts },
+      { side: 'defender', unitIndex: 0, ...counts },
+    ])
   })
 })

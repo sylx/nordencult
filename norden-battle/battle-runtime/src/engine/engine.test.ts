@@ -11,7 +11,7 @@ import type { UnitData } from '@norden/map-runtime/core/units';
 import type { TroopInit, UnitStatus } from '../unitStatus';
 import { place, testMap } from '../test/fixtures';
 import { battle, HIT, MISS, moveLeg, planAttack, planMoves, scripted } from '../test/engine';
-import { afterStrike, beginAction, finishAction, nextPhase, resolveStrike, runAction } from './action';
+import { afterStrike, beginAction, finishAction, nextPhase, resolveStrike, runAction, wipeOut } from './action';
 import { isDone, newPlan } from './plan';
 import { locked } from './state';
 import { confusedPlan, confusedUnits, endTeamTurn, facilityTarget, facilityTargets, fireFacility, firingFacilities, judge, nextRoutUnit, passTurn, startBattle, startTeamTurn } from './turn';
@@ -254,6 +254,82 @@ describe('迎撃', () => {
     expect(report.wipeouts).toMatchObject([{ unit: mover, enemies: 0, captureChance: 0.1, captured: false }]);
     expect(finished.removed).toEqual([mover]);
     expect(map.allUnits().includes(mover)).toBe(false);
+  });
+});
+
+describe('部隊の働き（勲功のもと）', () => {
+  const tallyOf = (state: ReturnType<typeof battle>, u: UnitData) => state.tallies.get(u) ?? { attacks: 0, attacked: 0, kills: 0 };
+
+  it('攻撃した・攻撃を受けたを数える。反撃はどちらにも数えない', () => {
+    const map = testMap();
+    const a = place(map, 'infantry', 'red', 3, 3);
+    const d = place(map, 'infantry', 'blue', 4, 3);
+    const state = battle(map, [a, d]);
+    runAction(state, planAttack(state, newPlan(state, a)!, 'attack', d), 'confirm', undefined, scripted(ROLL_HI, ROLL_LO));
+    expect(state.statuses.get(a)!.soldiers).toBeLessThan(500);
+    expect(tallyOf(state, a)).toEqual({ attacks: 1, attacked: 0, kills: 0 });
+    expect(tallyOf(state, d)).toEqual({ attacks: 0, attacked: 1, kills: 0 });
+  });
+
+  it('殲滅した敵の部隊を数える（反撃で殲滅したときは反撃した側に）。決着に部隊ごとの働きが付く', () => {
+    const map = testMap();
+    const a = place(map, 'infantry', 'red', 3, 3);
+    const d = place(map, 'infantry', 'blue', 4, 3);
+    const state = battle(map, [a, [d, { soldiers: 5, commander: true }]]);
+    state.troopIds.set(a, 'knight-a');
+    startBattle(state);
+    const { finished } = runAction(state, planAttack(state, newPlan(state, a)!, 'attack', d), 'confirm', undefined, scripted(ROLL_MID, ROLL_MID, HIT))!;
+    expect(tallyOf(state, a)).toEqual({ attacks: 1, attacked: 0, kills: 1 });
+    const judged = judge(state, finished.ended);
+    expect(judged.kind).toBe('end');
+    if (judged.kind !== 'end') return;
+    // 殲滅された部隊の分も残る
+    expect(judged.outcome.tallies).toEqual([
+      { unit: a, troopId: 'knight-a', attacks: 1, attacked: 0, kills: 1 },
+      { unit: d, troopId: null, attacks: 0, attacked: 1, kills: 0 },
+    ]);
+
+    // 殲滅したのが誰か（by）に数える: 反撃で殲滅したときは反撃した側（resolveStrike が目標を by にする）。味方の巻き添えは数えない
+    const map2 = testMap();
+    const red = place(map2, 'infantry', 'red', 3, 3);
+    const blue = place(map2, 'infantry', 'blue', 4, 3);
+    const friend = place(map2, 'infantry', 'blue', 5, 3);
+    const state2 = battle(map2, [red, blue, friend]);
+    wipeOut(state2, { wipeouts: [] }, red, state2.statuses.get(red)!, red, blue, [], scripted(MISS));
+    wipeOut(state2, { wipeouts: [] }, friend, state2.statuses.get(friend)!, friend, blue, [], scripted(MISS));
+    expect(tallyOf(state2, blue)).toEqual({ attacks: 0, attacked: 0, kills: 1 });
+  });
+
+  it('迎撃の自動攻撃は攻撃に数え、迎撃で殲滅したら殲滅に数える', () => {
+    const map = testMap();
+    const mover = place(map, 'infantry', 'red', 2, 3);
+    const archer = place(map, 'archer', 'blue', 6, 3);
+    const state = battle(map, [[mover, { soldiers: 3 }], archer]);
+    state.statuses.get(archer)!.intercepting = true;
+    runAction(state, planMoves(state, mover, { col: 5, row: 3 }), 'confirm', undefined, scripted(ROLL_MID, MISS));
+    expect(tallyOf(state, archer)).toEqual({ attacks: 1, attacked: 0, kills: 1 });
+    expect(tallyOf(state, mover)).toEqual({ attacks: 0, attacked: 1, kills: 0 });
+  });
+
+  it('巻き添えは敵の部隊だけ攻撃を受けたに数える（撃った側の攻撃は 1 回）', () => {
+    const map = testMap();
+    const l = place(map, 'landsknecht', 'red', 4, 3);
+    const ally = place(map, 'infantry', 'red', 3, 3);
+    const enemy = place(map, 'infantry', 'blue', 5, 3);
+    const state = battle(map, [l, ally, enemy]);
+    runAction(state, planAttack(state, newPlan(state, l)!, 'rampage', l), 'confirm', undefined, scripted(ROLL_MID, ROLL_MID, ROLL_MID, ROLL_MID));
+    expect(tallyOf(state, l)).toEqual({ attacks: 1, attacked: 0, kills: 0 });
+    expect(tallyOf(state, enemy).attacked).toBe(1);
+    expect(state.tallies.has(ally)).toBe(false);
+  });
+
+  it('施設の砲撃は攻撃を受けたに数える（施設の働きはどの部隊にも入らない）', () => {
+    const map = testMap(14, 7, [{ col: 5, row: 3, feature: 'castle' }]);
+    place(map, 'infantry', 'red', 3, 3);
+    const near = place(map, 'infantry', 'blue', 6, 3);
+    const state = battle(map, map.allUnits(), { stronghold: { col: 4, row: 3 }, facilities: { defender: { fortressCannon: { interval: 1 } } } });
+    fireFacility(state, 'fortressCannon', 'defender', near, scripted(ROLL_MID));
+    expect([...state.tallies]).toEqual([[near, { attacks: 0, attacked: 1, kills: 0 }]]);
   });
 });
 

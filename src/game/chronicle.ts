@@ -68,6 +68,10 @@ export interface BattleOutcomeFacts {
   captives: readonly CharacterId[]
   /** The summoned units' names as the battle started */
   summonNames: Readonly<Record<CharacterId, string>>
+  /** Each unit's 勲功, by side in the order of its army's units (unitMerits); omitted: none */
+  merits?: Readonly<Record<BattleSide, readonly number[]>>
+  /** 勲功第一〜第三 of the side that won; omitted: none */
+  meritRanks?: readonly CharacterId[]
 }
 
 /**
@@ -75,7 +79,9 @@ export interface BattleOutcomeFacts {
  * A unit without a knight cannot be told from the others of its side, so those are matched in order: the ones
  * still on the battlefield first, then the ones that retreated; the rest were wiped out
  */
-export function battleRecord({ turn, battle, winner, reason, retreats, wipeouts, remaining, prisoners, captives, summonNames }: BattleOutcomeFacts): BattleRecord {
+export function battleRecord({
+  turn, battle, winner, reason, retreats, wipeouts, remaining, prisoners, captives, summonNames, merits, meritRanks,
+}: BattleOutcomeFacts): BattleRecord {
   const held = new Set(prisoners.map((p) => p.characterId))
   const units: BattleRecordUnit[] = []
   for (const side of ['attacker', 'defender'] as const satisfies readonly BattleSide[]) {
@@ -84,7 +90,8 @@ export function battleRecord({ turn, battle, winner, reason, retreats, wipeouts,
       survived: remaining.filter((u) => u.side === side && u.knightId === null).map((u) => u.soldiers),
       retreated: retreats.filter((r) => r.side === side && r.knightId === null).map((r) => r.soldiers),
     }
-    for (const unit of army.units) {
+    for (const [index, unit] of army.units.entries()) {
+      const merit = merits?.[side][index] ?? 0
       let fate: BattleFate = 'wipedOut'
       let left = 0
       if (unit.knightId === null) {
@@ -102,6 +109,7 @@ export function battleRecord({ turn, battle, winner, reason, retreats, wipeouts,
         ...(unit.knightId !== null && unit.knightId === army.commander && { commander: true as const }),
         unitType: unit.unitType, soldiers: unit.soldiers, left, fate,
         ...(unit.knightId !== null && held.has(unit.knightId) && { captured: true as const }),
+        ...(merit > 0 && { merit }),
       })
     }
   }
@@ -109,6 +117,7 @@ export function battleRecord({ turn, battle, winner, reason, retreats, wipeouts,
     id: battle.id, turn, cityId: battle.cityId, attacker: battle.attacker.factionId, defender: battle.defender.factionId,
     winner, reason, cityCaptured: winner === 'attacker', units,
     ...(captives.length > 0 && { captives: [...captives] }),
+    ...(meritRanks && meritRanks.length > 0 && { meritRanks: [...meritRanks] }),
   }
 }
 
