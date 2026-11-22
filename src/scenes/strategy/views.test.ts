@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { addOrder, assign, debugAddRelic, runEconomy, setAffairsBudget, defaultUnitType, endFactionTurn, equipRelic, hireMercenary, orderProblem, relicsOf, requestPapalRepair, startConstruction, summonRelic, startRelicProduction, startRelicRepair, withRelics, type GameState } from '../../game'
+import { addOrder, afflict, assign, BALANCE, debugAddRelic, runEconomy, setAffairsBudget, defaultUnitType, endFactionTurn, equipRelic, hireMercenary, orderProblem, relicsOf, requestPapalRepair, startConstruction, summonRelic, startRelicProduction, startRelicRepair, withRelics, type GameState } from '../../game'
 import { NO_SUMMONS, playing } from '../../game/testing'
+import { CHARACTER_MAP } from '../../data/character'
 import { RELIC_MAP, relicRarity } from '../../data/relics'
 import { UNIT_TYPE_MAP } from '../../data/unitTypes'
 import { buildOptions, cityView, domesticChanges, domesticStats, equipCandidatesView, factionSummary, equipOptionsView, eventView, knightView, mercenaryContracts, mercenaryOffers, relicOptions, relicProductionsView, relicsView, relicWorkLabel } from './views'
@@ -282,6 +283,22 @@ describe('the notices', () => {
       .toEqual([{ label: '中立になった都市', value: 'なし' }])
   })
 
+  it('tells the knights grown by serving as lords and officers, or 鼓舞 learned by becoming 君主, and those healed', () => {
+    const grew = eventView({ id: 'e', kind: 'knightGrew', turn: 4, factionId: 'carta', knights: [{ characterId: '029', gains: { politics: 1, charm: 1 }, newSkills: [] }] })
+    expect(grew).toMatchObject({
+      sound: 'develop', title: '騎士の成長', message: 'マルクス・カルタは内政に励み、成長しました。', details: [{ label: 'マルクス・カルタ', value: '政治 +1・魅力 +1' }], knights: ['029'],
+    })
+    const two = eventView({ id: 'e', kind: 'knightGrew', turn: 4, factionId: 'carta', knights: [
+      { characterId: '029', gains: { politics: 1 }, newSkills: [] }, { characterId: '132', gains: { politics: 1 }, newSkills: ['inspire'] },
+    ] })
+    expect(two.message).toBe('内政に励んだ騎士 2人が成長しました。')
+    expect(two.details[1]).toEqual({ label: 'ベルント・フレーサー', value: '政治 +1・鼓舞を習得' })
+    expect(eventView({ id: 'e', kind: 'knightGrew', turn: 4, factionId: 'carta', knights: [{ characterId: '067', gains: {}, newSkills: ['inspire'] }] }).message)
+      .toBe('ゲオルク・ラインフェルトが鼓舞を習得しました。')
+    const healed = eventView({ id: 'e', kind: 'knightRecovered', turn: 4, factionId: 'carta', knights: [{ characterId: '016', conditions: ['injured'] }] })
+    expect(healed).toMatchObject({ title: '騎士の回復', message: 'エルヴィン・セレスの負傷が治りました。', details: [{ label: 'エルヴィン・セレス', value: '負傷が治った' }] })
+  })
+
   it('tells a relic completed with its picture repaired', () => {
     const inCity = eventView({ id: 'e', kind: 'relicCompleted', turn: 2, factionId: 'carta', relicId: 'rifle', cityId: FLUEN })
     expect(inCity).toMatchObject({ sound: 'complete', title: '遺物の完成', message: 'ライフルが完成しました。', details: [{ label: '場所', value: 'フルーエン' }, { label: '使い道', value: '装備' }] })
@@ -294,5 +311,34 @@ describe('the notices', () => {
     expect(relicWorkLabel({ kind: 'relicRepair', relicId: 'rifle' })).toBe('壊れたライフルの修復')
     expect(relicWorkLabel({ kind: 'relicProduction', relicId: 'rifle' })).toBe('ライフルの生産')
     expect(relicWorkLabel({ kind: 'building', buildingId: 'gunship', relicItemId: 'relic-1' })).toBe('ガンシップの建設（遺物：ガンシップ）')
+  })
+})
+
+describe('a knight\'s growth and conditions (M012)', () => {
+  it('shows the abilities as they are now, those lowered marked, and 兵科 LV, 能力 and conditions; nothing of the experience', () => {
+    const base = playing('carta')
+    const grown: GameState = {
+      ...base,
+      characters: { ...base.characters, '015': { ...base.characters['015'], growth: { combat: { cavalry: BALANCE.UNIT_LEVEL_EXP[1] }, domestic: 0, gains: { leadership: 2 } } } },
+    }
+    const state = afflict(grown, '015', 'injured')
+    const knight = knightView(state, '015')
+    const data = CHARACTER_MAP['015']
+    expect(knight.stats).toEqual([
+      { label: '統率', value: Math.floor((data.leadership + 2) * 0.9), lowered: true },
+      { label: '武力', value: Math.floor(data.strength * 0.8), lowered: true },
+      { label: '知力', value: Math.floor(data.intelligence * 0.8), lowered: true },
+    ])
+    expect(knight.abilities?.politics).toBe(data.politics)
+    expect(knight.growth).toEqual({
+      unitLevels: [{ unitType: 'cavalry', name: '騎兵', level: 2 }],
+      traits: ['専門: 物理文明'],
+      conditions: [{ label: '負傷', months: BALANCE.INJURY_MONTHS }],
+      lowered: ['intelligence', 'leadership', 'strength'],
+    })
+    expect(knight.badges?.map((b) => b.label)).toEqual(['負傷', '騎兵LV2', '専門: 物理文明'])
+    // マルクス (029): 鼓舞, nothing lowered
+    expect(knightView(base, '029')).toMatchObject({ growth: { traits: ['鼓舞'], conditions: [], lowered: [] } })
+    expect(knightView(base, '029').stats?.every((s) => !s.lowered)).toBe(true)
   })
 })

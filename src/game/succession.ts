@@ -5,8 +5,8 @@ import { GameRuleError } from './errors'
 import { collapseFaction } from './fall'
 import { isPlayerFaction, movementOf } from './queries'
 import { isFamily, relationTo } from './relations'
-import type { CharacterId, FactionId, GameState, RulerSucceeded } from './types'
-import { abilityOf } from './growth/abilities'
+import type { CharacterId, FactionId, GameState, KnightGrew, RulerSucceeded } from './types'
+import { abilityOf, hasSkill } from './growth/abilities'
 
 /**
  * 後継者: a faction whose head (君主) is executed is followed by another of its knights (succeed). A faction the player
@@ -87,7 +87,11 @@ export function successorProblem(state: GameState, factionId: FactionId, charact
 export function appointSuccessor(state: GameState, factionId: FactionId, characterId: CharacterId): GameState {
   const problem = successorProblem(state, factionId, characterId)
   if (problem) throw new GameRuleError(problem)
-  return succeed(state, factionId, characterId)
+  const next = succeed(state, factionId, characterId)
+  // 鼓舞 that comes with being 君主 (政治 INSPIRE_RULER_POLITICS or more) is told as their growth is
+  if (hasSkill(state, characterId, 'inspire') || !hasSkill(next, characterId, 'inspire')) return next
+  const event: KnightGrew = { id: `event-${next.serial}`, kind: 'knightGrew', turn: next.turn, factionId, knights: [{ characterId, gains: {}, newSkills: ['inspire'] }] }
+  return { ...next, events: [...next.events, event], serial: next.serial + 1 }
 }
 
 /**

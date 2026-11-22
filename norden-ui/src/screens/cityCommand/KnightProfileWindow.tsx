@@ -52,7 +52,8 @@ export default function KnightProfileWindow({ knight, knightOf, onSelectKnight, 
     return () => window.removeEventListener('keydown', keyDown, true)
   }, [onClose])
 
-  const abilities = ABILITIES.map(ability => ({ label: ABILITY_LABELS[ability], value: knightAbility(knight, ability) }))
+  const abilities = ABILITIES.map(ability => ({ label: ABILITY_LABELS[ability], value: knightAbility(knight, ability), lowered: knight.growth?.lowered.includes(ability) }))
+  const growth = knight.growth
   const figure = knight.imageSrc ? <img src={knight.imageSrc} alt="" /> : knight.image
   return (
     <NavigationWindow {...windowProps} title={knight.name} onClose={onClose} className={`norden-knight-profile-window ${className}`}>
@@ -67,7 +68,7 @@ export default function KnightProfileWindow({ knight, knightOf, onSelectKnight, 
               {knight.subtitle && <span className="norden-knight-profile-sub">{knight.subtitle}</span>}
             </div>
           </header>
-          {(knight.faction !== undefined || knight.location || knight.mercenary || knight.summon) && (
+          {(knight.faction !== undefined || knight.location || knight.mercenary || knight.summon || growth?.conditions.length) && (
             <dl className="norden-knight-profile-facts">
               {knight.faction !== undefined && <div>
                 <dt>所属</dt>
@@ -77,6 +78,8 @@ export default function KnightProfileWindow({ knight, knightOf, onSelectKnight, 
                 </dd>
               </div>}
               {knight.location && <div><dt>所在</dt><dd>{knight.location}</dd></div>}
+              {growth && growth.conditions.length > 0 && <div><dt>状態</dt>
+                <dd className="is-bad">{growth.conditions.map(c => `${c.label}（あと${c.months}ヶ月）`).join('・')}</dd></div>}
               {knight.mercenary && <div><dt>傭兵</dt><dd>{knight.mercenary.company}</dd></div>}
               {knight.mercenary && <div><dt>直轄兵</dt><dd>{knight.mercenary.soldiers.toLocaleString()} / {knight.mercenary.maxSoldiers.toLocaleString()}</dd></div>}
               {knight.summon && <div><dt>HP</dt><dd>{knight.summon.hp.toLocaleString()} / {knight.summon.maxHp.toLocaleString()}</dd></div>}
@@ -87,11 +90,22 @@ export default function KnightProfileWindow({ knight, knightOf, onSelectKnight, 
           {knight.summon
             ? <KnightStats stats={summonStats(knight.summon)} className="is-summon" />
             : <>
-              <KnightStats stats={abilities.map(({ label, value }) => ({ label, value: value ?? '—' }))} />
+              <KnightStats stats={abilities.map(({ label, value, lowered }) => ({ label, value: value ?? '—', lowered }))} />
               <AbilityChart abilities={abilities} />
             </>}
           {figure && <div className="norden-knight-profile-figure" role="img" aria-label={`${knight.name}の立ち絵`}>{figure}</div>}
         </div>
+        {growth && (growth.unitLevels.length > 0 || growth.traits.length > 0) && (
+          <section className="norden-knight-profile-section">
+            <h3>兵科・能力</h3>
+            <p className="norden-knight-profile-growth">
+              {growth.unitLevels.map(({ unitType, name, level }) => (
+                <span key={unitType} className="norden-knight-profile-level">{name}<b>LV{level}</b></span>
+              ))}
+              {growth.traits.map(trait => <span key={trait} className="norden-knight-profile-trait">{trait}</span>)}
+            </p>
+          </section>
+        )}
         {knight.equipment && (
           <section className="norden-knight-profile-section norden-knight-profile-equipment">
             <h3>装備</h3>

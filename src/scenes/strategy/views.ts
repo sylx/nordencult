@@ -4,7 +4,7 @@ import { ATTACK_DEFS } from '@norden/battle-runtime/rules'
 import type { UnitType } from '@norden/map-runtime/core/units'
 import type {
   BuildOptionView, BuildingView, CityStatView, CityChangesView, EquipCandidateView, EquippedRelicView, EquipOptionView, CityView, ConstructionView, DomesticBudgetsView, DomesticOfficerRole, DomesticOfficersView, EventDetail, FactionResearchSummaryView,
-  FactionSummaryView, FactionView, InvasionAssignment, KnightView, MercenaryContractView, MercenaryMark, MercenaryOfferView, PopulationGrowthView, RelicOptionView, RelicProductionView, RelicView, SpriteImage, StatChangeView, SummonView, TechView, TurnView, UnitTypeView,
+  FactionSummaryView, FactionView, KnightGrowthView, InvasionAssignment, KnightView, MercenaryContractView, MercenaryMark, MercenaryOfferView, PopulationGrowthView, RelicOptionView, RelicProductionView, RelicView, SpriteImage, StatChangeView, SummonView, TechView, TurnView, UnitTypeView,
 } from 'norden-ui'
 import type { MapCity, MapSeason, PlaceType } from 'norden-strategy'
 import buildingSheet from '../../assets/buildings.webp'
@@ -17,13 +17,13 @@ import { RELIC_MAP, RELIC_USE_LABELS, RELIC_WEARER_LABELS, relicName, relicRarit
 import techSheet from '../../assets/techs.webp'
 import techSprite from '../../data/techSprite.json'
 import { TECH_BRANCH_LABELS, TECH_LIST, TECH_MAP, techChildren } from '../../data/techs'
-import { CHARACTER_MAP, CHARACTER_TYPE_LABELS } from '../../data/character'
+import { CHARACTER_MAP, CHARACTER_SPECIALTY_LABELS, CHARACTER_TYPE_LABELS } from '../../data/character'
 import { FACTION_MAP, factionEmblem } from '../../data/faction'
 import { CITY_MAP } from '../../data/city'
 import { mercenaryProfile, UNIT_IMAGES } from './mercenaryProfile'
 import { UNIT_TYPE_MAP, UNIT_TYPES } from '../../data/unitTypes'
 import {
-  ABILITY_KEYS, ABILITY_LABELS, abilitiesOf, CHARACTER_SKILL_LABELS, CONDITION_LABELS, assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
+  ABILITY_KEYS, ABILITY_LABELS, abilitiesOf, CHARACTER_SKILL_LABELS, CONDITION_LABELS, conditionMonths, GROWTH_UNIT_TYPES, growthUnitLevel, grownAbilities, skillsOf, specialtyOf, assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
   availableTechs, isSpecialist, researchingIn, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
   isRuler, MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, persuasionOf, prisonerActionOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
@@ -216,18 +216,49 @@ function summonStats(game: GameState, id: string): KnightView['stats'] {
   ]
 }
 
-/** A knight's 統率・武力・知力 and all five abilities as they work with them now (実効の能力値: abilitiesOf) */
-function knightAbilities(game: GameState, id: string): Pick<KnightView, 'stats' | 'abilities'> {
+/**
+ * A knight's 統率・武力・知力 and all five abilities as they work with them now (実効の能力値: abilitiesOf), those lowered by
+ * 負傷・病気 marked; and their 兵科 LV, 能力 and conditions on the card (badges) and the profile (growth)
+ */
+function knightAbilities(game: GameState, id: string): Pick<KnightView, 'stats' | 'abilities' | 'badges' | 'growth'> {
   const abilities = abilitiesOf(game, id)
   if (!abilities) return {}
+  const growth = knightGrowthView(game, id)
+  const lowered = (key: AbilityKey) => growth.lowered.includes(key)
   const { leadership, strength, intelligence, politics, charm } = abilities
   return {
     stats: [
-      { label: '統率', value: leadership },
-      { label: '武力', value: strength },
-      { label: '知力', value: intelligence },
+      { label: '統率', value: leadership, lowered: lowered('leadership') },
+      { label: '武力', value: strength, lowered: lowered('strength') },
+      { label: '知力', value: intelligence, lowered: lowered('intelligence') },
     ],
     abilities: { leadership, strength, intelligence, politics, charm },
+    badges: [
+      ...growth.conditions.map((c) => ({ label: c.label, tone: 'bad' as const, title: `${c.label}（あと${c.months}ヶ月）` })),
+      ...growth.unitLevels.map((l) => ({ label: `${l.name}LV${l.level}`, tone: 'good' as const })),
+      ...growth.traits.map((label) => ({ label })),
+    ],
+    growth,
+  }
+}
+
+/**
+ * What the screens show of a knight's growth and conditions: the 兵科 LV reached, 鼓舞・方円・鉄壁 and 専門, 負傷・病気 with
+ * the months left, and the abilities they lower. Never the 成長度 nor the experience
+ */
+export function knightGrowthView(game: GameState, id: string): KnightGrowthView {
+  const grown = grownAbilities(game, id)
+  const effective = abilitiesOf(game, id)
+  const specialty = specialtyOf(id)
+  const conditions = (['injured', 'sick'] as const).filter((kind) => game.characters[id]?.conditions?.[kind])
+  return {
+    unitLevels: GROWTH_UNIT_TYPES.flatMap((unitType) => {
+      const level = growthUnitLevel(game, id, unitType)
+      return level > 0 ? [{ unitType, name: UNIT_TYPE_MAP[unitType]?.name ?? unitType, level }] : []
+    }),
+    traits: [...skillsOf(game, id).map((skill) => CHARACTER_SKILL_LABELS[skill]), ...(specialty ? [`専門: ${CHARACTER_SPECIALTY_LABELS[specialty]}`] : [])],
+    conditions: conditions.map((kind) => ({ label: CONDITION_LABELS[kind], months: conditionMonths(game, id, kind) })),
+    lowered: grown && effective ? ABILITY_KEYS.filter((key) => effective[key] < grown[key]) : [],
   }
 }
 
@@ -719,22 +750,31 @@ const growthText = (gains: Partial<Record<AbilityKey, number>>, newSkills: reado
 ].join('・')
 
 export function eventView(event: GameEvent): EventView {
-  // M012-21 で作り込む（いまは文字だけ）
   if (event.kind === 'knightGrew') {
+    const [only] = event.knights
+    const name = (id: string) => CHARACTER_MAP[id]?.name ?? id
+    // Grown by serving as lords and officers; 鼓舞 alone: by becoming 君主
+    const message = event.knights.every((k) => Object.keys(k.gains).length === 0)
+      ? `${event.knights.map((k) => name(k.characterId)).join('・')}が鼓舞を習得しました。`
+      : event.knights.length === 1 ? `${name(only.characterId)}は内政に励み、成長しました。` : `内政に励んだ騎士 ${event.knights.length}人が成長しました。`
     return {
+      sound: 'develop',
       title: '騎士の成長',
-      message: '領主・担当官を務めた騎士が成長しました。',
-      details: event.knights.map(({ characterId, gains, newSkills }) => ({ label: CHARACTER_MAP[characterId]?.name ?? characterId, value: growthText(gains, newSkills) })),
+      message,
+      details: event.knights.map(({ characterId, gains, newSkills }) => ({ label: name(characterId), value: growthText(gains, newSkills) })),
       knights: event.knights.map((k) => k.characterId),
     }
   }
   if (event.kind === 'knightRecovered') {
+    const healed = (conditions: readonly ('injured' | 'sick')[]) => conditions.map((kind) => CONDITION_LABELS[kind]).join('・')
+    const [only] = event.knights
     return {
+      sound: 'complete',
       title: '騎士の回復',
-      message: '騎士が回復しました。',
-      details: event.knights.map(({ characterId, conditions }) => ({
-        label: CHARACTER_MAP[characterId]?.name ?? characterId, value: `${conditions.map((kind) => CONDITION_LABELS[kind]).join('・')}が治った`,
-      })),
+      message: event.knights.length === 1
+        ? `${CHARACTER_MAP[only.characterId]?.name ?? only.characterId}の${healed(only.conditions)}が治りました。`
+        : `騎士 ${event.knights.length}人の負傷・病気が治りました。`,
+      details: event.knights.map(({ characterId, conditions }) => ({ label: CHARACTER_MAP[characterId]?.name ?? characterId, value: `${healed(conditions)}が治った` })),
       knights: event.knights.map((k) => k.characterId),
     }
   }

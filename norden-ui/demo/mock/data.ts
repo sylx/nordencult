@@ -61,9 +61,22 @@ const knight = (id: string, name: string, cityId: string, subtitle: string, lead
   }
 }
 
+/** A knight with 兵科 LV, 能力 and an injury (M012): the card's badges, the lowered stats and the profile's sections */
+const injured = (base: MockKnight): MockKnight => ({
+  ...base,
+  stats: base.stats?.map((s) => (s.label === '統率' ? s : { ...s, lowered: true, value: typeof s.value === 'number' ? Math.floor(s.value * 0.8) : s.value })),
+  badges: [{ label: '負傷', tone: 'bad', title: '負傷（あと2ヶ月）' }, { label: '騎兵LV2', tone: 'good' }, { label: '方円' }],
+  growth: {
+    unitLevels: [{ unitType: 'cavalry', name: '騎兵', level: 2 }, { unitType: 'infantry', name: '歩兵', level: 1 }],
+    traits: ['方円', '専門: 兵法'],
+    conditions: [{ label: '負傷', months: 2 }],
+    lowered: ['strength', 'intelligence'],
+  },
+})
+
 export const KNIGHTS: MockKnight[] = [
-  knight('k1', 'マルクス・カルタ', 'P012', '政治家 / 領主', 62, 40, 88),
-  knight('k2', 'エルネスト・ヴァイス', 'P012', '騎士', 84, 86, 52, 'cavalry'),
+  { ...knight('k1', 'マルクス・カルタ', 'P012', '政治家 / 領主', 62, 40, 88), badges: [{ label: '鼓舞' }], growth: { unitLevels: [], traits: ['鼓舞'], conditions: [], lowered: [] } },
+  injured(knight('k2', 'エルネスト・ヴァイス', 'P012', '騎士', 84, 86, 52, 'cavalry')),
   knight('k3', 'リディア・ハーン', 'P012', '狩人', 70, 74, 60, 'archer'),
   knight('k4', 'セラフィナ・ルクス', 'P012', '魔術師', 73, 9, 95, 'mage'),
   knight('k5', 'オスカー・ブラント', 'P010', '騎士 / 領主', 78, 80, 45),

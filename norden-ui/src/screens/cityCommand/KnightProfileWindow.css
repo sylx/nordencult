@@ -65,3 +65,12 @@
   .norden-knight-profile.has-figure .norden-knight-profile-overview { min-height: 0; padding-right: 0; }
   .norden-knight-profile-figure { position: relative; top: auto; right: auto; order: -1; justify-self: center; width: 220px; max-width: 100%; height: 300px; }
 }
+
+.norden-knight-profile-facts dd.is-bad { color: var(--norden-ink-bad); }
+.norden-knight-profile-growth { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.norden-knight-profile-level,
+.norden-knight-profile-trait { display: inline-flex; align-items: baseline; gap: 4px; padding: 2px 8px; font-size: 13px; font-weight: 600; border-radius: 4px; }
+.norden-knight-profile-level { color: var(--norden-ink); background: color-mix(in srgb, var(--norden-ink-info, #2f5f8f) 14%, transparent); }
+.norden-knight-profile-level b { color: var(--norden-ink-info, #2f5f8f); }
+.norden-knight-profile-trait { color: var(--norden-ink-strong); background: color-mix(in srgb, var(--norden-ink-gold, #b08020) 20%, transparent); }
+

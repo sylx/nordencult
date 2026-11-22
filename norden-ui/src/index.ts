@@ -48,8 +48,8 @@ export { default as QuantityInput } from './components/parts/QuantityInput'
 export type { QuantityInputProps } from './components/parts/QuantityInput'
 export { default as VolumeSlider } from './components/parts/VolumeSlider'
 export type { VolumeSliderProps } from './components/parts/VolumeSlider'
-export { default as KnightCard, KnightStats } from './components/parts/KnightCard'
-export type { KnightCardData, KnightCardProps, MercenaryMark } from './components/parts/KnightCard'
+export { default as KnightCard, KnightBadges, KnightStats } from './components/parts/KnightCard'
+export type { KnightBadge, KnightCardData, KnightCardProps, MercenaryMark } from './components/parts/KnightCard'
 export { default as KnightChip } from './components/parts/KnightChip'
 export type { KnightChipProps } from './components/parts/KnightChip'
 export { default as MercenaryCard } from './components/parts/MercenaryCard'
@@ -96,7 +96,7 @@ export type { ScreenHostProps, ScreenRenderers } from './navigation/ScreenHost'
 
 // Screens
 export type {
-  AssignmentRoleView, BuildOptionView, EquipCandidateView, EquipmentActions, EquipOptionView, EquippedRelicView, KnightEquipmentView, BuildingView, CityAssignmentsView, CityBuildingsView, CityHistoryView, CityLogLineView, CityStatView, CityView, ConstructionKindView, ConstructionView, DomesticBudgetsView, CityChangesView, DomesticFundedRole, DomesticOfficerRole, DomesticOfficersView, FactionResearchSummaryView, FactionSummaryView, FactionView, KnightAbilitiesView, KnightView, MercenaryContractView, MercenaryOfferView, MercenaryProfileView, MercenaryRank, PersuaderView, PopulationGrowthView, PrisonerActionView, PrisonerView, RelicOptionView, RelicProductionView, RelicRarityView, RelicStatusView, RelicView, SpriteImage, SummonView, StatBoostView, StatChangeView, SuccessorCandidateView, TechStatusView, TechView, TurnView, UnitTypeView,
+  AssignmentRoleView, BuildOptionView, EquipCandidateView, EquipmentActions, EquipOptionView, EquippedRelicView, KnightEquipmentView, BuildingView, CityAssignmentsView, CityBuildingsView, CityHistoryView, CityLogLineView, CityStatView, CityView, ConstructionKindView, ConstructionView, DomesticBudgetsView, CityChangesView, DomesticFundedRole, DomesticOfficerRole, DomesticOfficersView, FactionResearchSummaryView, FactionSummaryView, FactionView, KnightAbilitiesView, KnightGrowthView, KnightView, MercenaryContractView, MercenaryOfferView, MercenaryProfileView, MercenaryRank, PersuaderView, PopulationGrowthView, PrisonerActionView, PrisonerView, RelicOptionView, RelicProductionView, RelicRarityView, RelicStatusView, RelicView, SpriteImage, SummonView, StatBoostView, StatChangeView, SuccessorCandidateView, TechStatusView, TechView, TurnView, UnitTypeView,
 } from './screens/types'
 export { default as CityCommandScreen, turnText } from './screens/cityCommand/CityCommandScreen'
 export type { CityCommandLayout, CityCommandScreenProps, CommandState } from './screens/cityCommand/CityCommandScreen'

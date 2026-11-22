@@ -10,10 +10,27 @@ export interface KnightCardData {
   portraitSrc?: string
   /** Type and notes, e.g. 騎士 / 領主 */
   subtitle?: string
-  /** A few stats, e.g. 統率 82 */
-  stats?: readonly { label: string; value: ReactNode; max?: number }[]
+  /** A few stats, e.g. 統率 82. `lowered`: below what it is otherwise (an injury, an illness), shown in the colour of a problem */
+  stats?: readonly { label: string; value: ReactNode; max?: number; lowered?: boolean }[]
+  /** Short marks under the subtitle, e.g. 騎兵LV2・鼓舞・負傷 (`bad`: in the colour of a problem) */
+  badges?: readonly KnightBadge[]
   /** A mercenary (傭兵): their company and their own soldiers, marked on the card */
   mercenary?: MercenaryMark
+}
+
+/** A short mark on a knight's card */
+export interface KnightBadge {
+  label: string
+  tone?: 'bad' | 'good'
+  /** A longer explanation shown on hover */
+  title?: string
+}
+
+/** A knight's badges in a row */
+export function KnightBadges({ badges }: { badges: readonly KnightBadge[] }) {
+  return <span className="norden-knight-badges">
+    {badges.map(badge => <span key={badge.label} className={`norden-knight-badge ${badge.tone ? `is-${badge.tone}` : ''}`} title={badge.title}>{badge.label}</span>)}
+  </span>
 }
 
 /** What marks a mercenary */
@@ -38,7 +55,7 @@ function statTier(value: ReactNode, max = 100) {
 /** A knight's stats as the card shows them: label over a large number, colored by how high it is */
 export function KnightStats({ stats, className = '' }: { stats: NonNullable<KnightCardData['stats']>; className?: string }) {
   return <span className={`norden-knight-stats ${className}`}>
-    {stats.map(stat => <span key={stat.label} className={`norden-knight-stat is-${statTier(stat.value, stat.max)}`}>
+    {stats.map(stat => <span key={stat.label} className={`norden-knight-stat is-${statTier(stat.value, stat.max)} ${stat.lowered ? 'is-lowered' : ''}`}>
       <span className="norden-knight-stat-label">{stat.label}</span>
       <b>{stat.value}</b>
     </span>)}
@@ -75,6 +92,7 @@ export default function KnightCard({ knight, selection, current = false, aside, 
         </span>}
         {subtitleExtra}
       </span>
+      {knight.badges && knight.badges.length > 0 && <KnightBadges badges={knight.badges} />}
       {knight.stats && knight.stats.length > 0 && <KnightStats stats={knight.stats} />}
     </span>
     {aside && <span className="norden-knight-aside">{aside}</span>}

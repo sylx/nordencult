@@ -64,3 +64,64 @@
 
 .battle-result__button:hover { background: linear-gradient(#fff0c0, #ecb850); }
 .battle-result__button:focus-visible { outline: 2px solid #8a6020; outline-offset: 2px; }
+
+/* 勲功の順の騎士（MeritList） */
+.merit-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+
+.merit-list__row {
+  display: grid;
+  grid-template-columns: 4.5em 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  border-bottom: 1px solid rgb(0 0 0 / 0.06);
+}
+
+.merit-list__row--rank1 { background: linear-gradient(90deg, rgb(255 214 110 / 0.55), transparent 70%); }
+.merit-list__row--rank2 { background: linear-gradient(90deg, rgb(225 225 235 / 0.7), transparent 70%); }
+.merit-list__row--rank3 { background: linear-gradient(90deg, rgb(222 170 120 / 0.5), transparent 70%); }
+
+.merit-list__rank {
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--norden-ink-strong);
+  white-space: nowrap;
+}
+
+.merit-list__face { width: 44px; overflow: hidden; border-radius: 4px; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15); }
+.merit-list__info { display: grid; gap: 2px; min-width: 0; }
+.merit-list__name { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.merit-list__unit { font-size: 12px; color: var(--norden-ink-muted); }
+.merit-list__notices { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: 14em; }
+
+.merit-list__notice {
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  border-radius: 10px;
+  animation: merit-notice-in 0.45s ease-out both;
+}
+
+.merit-list__notice--gain { color: #fff; background: #3f7a3a; }
+.merit-list__notice--level { color: #fff; background: #2f5f8f; }
+.merit-list__notice--skill { color: #3a2a00; background: #f0c850; }
+.merit-list__notice--injury { color: #fff; background: #9a3030; }
+
+@keyframes merit-notice-in {
+  0% { opacity: 0; transform: translateY(6px) scale(0.8); }
+  60% { opacity: 1; transform: translateY(-2px) scale(1.08); }
+  100% { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .merit-list__notice { animation: none; }
+}
+
+@media (max-width: 480px) {
+  .merit-list__row { grid-template-columns: 4em 36px minmax(0, 1fr); }
+  .merit-list__face { width: 36px; }
+  .merit-list__notices { grid-column: 2 / -1; justify-content: flex-start; max-width: none; }
+}

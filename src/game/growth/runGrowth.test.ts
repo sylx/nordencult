@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHARACTER_MAP } from '../../data/character'
-import { afflict, assign, BALANCE, growthMultiplier, runEconomy, type CharacterGrowth, type GameState, type KnightGrew, type KnightRecovered } from '..'
+import { afflict, appointSuccessor, assign, BALANCE, growthMultiplier, runEconomy, type CharacterGrowth, type GameState, type KnightGrew, type KnightRecovered } from '..'
 import { playing } from '../testing'
 
 const FLUEN = 'P012'
@@ -55,5 +55,19 @@ describe('the knights\' month (runGrowth, in the economy run)', () => {
     expect(month3.events.find((e): e is KnightRecovered => e.kind === 'knightRecovered')).toMatchObject({ knights: [{ characterId: id, conditions: ['sick'] }] })
     const month4 = runEconomy({ ...month3, turn: 4 }, 4)
     expect(month4.characters[id].conditions).toBeUndefined()
+  })
+})
+
+describe('鼓舞 by becoming 君主', () => {
+  it('tells the player\'s faction when its new 君主 gains 鼓舞 by it, nothing when they do not gain it', () => {
+    const state = playing('carta')
+    const rulers = Object.fromEntries(Object.entries(state.rulers).filter(([id]) => id !== 'carta'))
+    const headless: GameState = { ...state, rulers, pendingSuccession: ['carta'] }
+    const georg = '067' // 騎士, 政治 78: 鼓舞 as 君主 only
+    expect(CHARACTER_MAP[georg].politics).toBeGreaterThanOrEqual(BALANCE.INSPIRE_RULER_POLITICS)
+    const appointed = appointSuccessor(headless, 'carta', georg)
+    expect(appointed.events.at(-1)).toMatchObject({ kind: 'knightGrew', factionId: 'carta', knights: [{ characterId: georg, gains: {}, newSkills: ['inspire'] }] })
+    // エルヴィン (016) has 政治 65: no 鼓舞, nothing told
+    expect(appointSuccessor(headless, 'carta', '016').events).toEqual(headless.events)
   })
 })

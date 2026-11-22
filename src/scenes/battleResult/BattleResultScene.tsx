@@ -2,22 +2,16 @@ import { useEffect } from 'react'
 import { battleEndSong, playBgm } from '../../audio/bgm'
 import { FactionLabel } from '../../components/FactionLabel'
 import { KnightList } from '../../components/KnightList'
-import { CHARACTER_MAP, type Character } from '../../data/character'
+import { CHARACTER_MAP } from '../../data/character'
 import { CITY_MAP } from '../../data/city'
-import { isPlayerFaction, summonCharacter, useGame, type BattleEndReason, type BattleReport, type CharacterMove, type MoveKind } from '../../game'
+import { isPlayerFaction, summonCharacter, useGame, type BattleEndReason, type BattleReport } from '../../game'
 import { useScene } from '../sceneContext'
 import { relicWorkLabel } from '../strategy/views'
 import type { SceneProps } from '../types'
+import { MeritList } from './MeritList'
+import { playerMerits } from './merits'
 import './BattleResultScene.css'
 
-const MOVE_LABELS: Readonly<Record<MoveKind, string>> = {
-  enter: '入城',
-  return: '帰還',
-  retreat: '退却',
-  rejoin: '君主のもとへ帰還',
-  wander: '放浪',
-  released: '契約解除',
-}
 
 const REASON_LABELS: Readonly<Record<BattleEndReason, string>> = {
   eliminated: '敵軍の殲滅・退却',
@@ -33,12 +27,24 @@ const cityName = (id: string | null) => (id ? CITY_MAP[id]?.name ?? id : '')
 const reportCharacter = (report: BattleReport) => (id: string) =>
   (report.summons[id] ? summonCharacter(id, report.summons[id]) : CHARACTER_MAP[id])
 
-/** Outcome of a battle: who won, whether the city changed hands, where the knights went, who became lords */
+/**
+ * Outcome of a battle: who won, whether the city changed hands, the player's knights by their 勲功 with what they
+ * gained, who became lords and prisoners
+ */
 export default function BattleResultScene({ params }: SceneProps<'battleResult'>) {
   const { state: game } = useGame()
   const { goTo } = useScene()
   const report = game.lastBattle
-  if (!report || report.battle.id !== params.battleId) {
+  const shown = report && report.battle.id === params.battleId ? report : null
+  const winnerFaction = shown ? (shown.winner === 'attacker' ? shown.battle.attacker.factionId : shown.battle.defender.factionId) : null
+  const isWinner = isPlayerFaction(game, winnerFaction)
+
+  // Already playing from the outcome's cut-in on a drawn battle (the same song is not restarted)
+  useEffect(() => {
+    if (shown) playBgm(battleEndSong(isWinner))
+  }, [shown, isWinner])
+
+  if (!report || !shown) {
     return (
       <div className="battle-result battle-result--missing">
         <p>戦闘 {params.battleId} の結果はありません。</p>
@@ -47,7 +53,7 @@ export default function BattleResultScene({ params }: SceneProps<'battleResult'>
     )
   }
 
-  const { battle, winner, reason, cityCaptured, moves, retreats, wipeouts, governors, soldiers, prisoners, freed, lostRelicWork, lostSummons } = report
+  const { battle, winner, reason, cityCaptured, retreats, wipeouts, governors, soldiers, prisoners, freed, lostRelicWork, lostSummons } = report
   const characterOf = reportCharacter(report)
   // Knights captured retreating, wiped out or in a city taken without a battle, how, and where they are held
   // (those the losing side captured are set free: they are not prisoners)
@@ -57,15 +63,8 @@ export default function BattleResultScene({ params }: SceneProps<'battleResult'>
     ...report.captives.map((id) => [id, '捕縛され'] as const),
   ])
   const captives = new Map(prisoners.map((p) => [p.characterId, `${how.get(p.characterId) ?? ''}${cityName(p.cityId)}で捕虜に`]))
-  const winnerFaction = winner === 'attacker' ? battle.attacker.factionId : battle.defender.factionId
   const city = cityName(battle.cityId)
-  const kinds = (Object.keys(MOVE_LABELS) as MoveKind[]).filter((k) => moves.some((m) => m.kind === k))
-  const isWinner = isPlayerFaction(game, winnerFaction)
-
-  // Already playing from the outcome's cut-in on a drawn battle (the same song is not restarted)
-  useEffect(() => {
-    playBgm(battleEndSong(isWinner))
-  }, [isWinner])
+  const merits = playerMerits(game, report)
 
   return (
     <div className="battle-result">
@@ -115,12 +114,12 @@ export default function BattleResultScene({ params }: SceneProps<'battleResult'>
           </section>
         )}
 
-        {kinds.map((kind) => (
-          <section key={kind} className="battle-result__section">
-            <h2>{MOVE_LABELS[kind]}</h2>
-            <MoveList moves={moves.filter((m) => m.kind === kind)} characterOf={characterOf} />
+        {merits.length > 0 && (
+          <section className="battle-result__section">
+            <h2>参戦した騎士</h2>
+            <MeritList battle={battle} merits={merits} characterOf={characterOf} />
           </section>
-        ))}
+        )}
 
         {lostSummons.length > 0 && (
           <section className="battle-result__section">
@@ -158,20 +157,4 @@ export default function BattleResultScene({ params }: SceneProps<'battleResult'>
       </div>
     </div>
   )
-}
-
-function MoveList({ moves, characterOf }: { moves: readonly CharacterMove[]; characterOf: (id: string) => Character | undefined }) {
-  const byId = new Map(moves.map((m) => [m.characterId, m]))
-  const describe = (id: string) => {
-    const m = byId.get(id)!
-    switch (m.kind) {
-      case 'enter': return `${cityName(m.to)}に入城`
-      case 'return': return `${cityName(m.to)}へ帰還`
-      case 'retreat': return `${cityName(m.to)}へ退却`
-      case 'rejoin': return `退却先が無く${cityName(m.to)}へ`
-      case 'wander': return '退却先が無く放浪'
-      case 'released': return '傭兵の契約が切れた'
-    }
-  }
-  return <KnightList ids={moves.map((m) => m.characterId)} compact aside={describe} characterOf={characterOf} />
 }

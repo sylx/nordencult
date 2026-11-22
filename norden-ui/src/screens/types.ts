@@ -221,8 +221,22 @@ export interface KnightAbilitiesView {
   charm?: number
 }
 
+/** What a knight's growth and conditions show (騎士の成長・状態) */
+export interface KnightGrowthView {
+  /** 兵科 LV reached (none listed: LV 0), e.g. 騎兵 LV2 */
+  unitLevels: readonly { unitType: string; name: string; level: number }[]
+  /** 能力, e.g. 鼓舞・方円・専門: 物理文明 */
+  traits: readonly string[]
+  /** 負傷・病気 and the months until each heals */
+  conditions: readonly { label: string; months: number }[]
+  /** The abilities they lower (shown in the colour of a problem) */
+  lowered: readonly ('leadership' | 'strength' | 'intelligence' | 'politics' | 'charm')[]
+}
+
 export interface KnightView extends KnightCardData {
   id: string
+  /** 兵科 LV, 能力 and 負傷・病気 for the profile; not shown when omitted */
+  growth?: KnightGrowthView
   /** Abilities beyond the card's stats (e.g. 政治・魅力); the stats of the same label are used when omitted */
   abilities?: KnightAbilitiesView
   /** Full character illustration for the profile (URL or host-rendered sprite); the face is shown when omitted */
