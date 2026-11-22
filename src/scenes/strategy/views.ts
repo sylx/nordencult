@@ -23,7 +23,7 @@ import { CITY_MAP } from '../../data/city'
 import { mercenaryProfile, UNIT_IMAGES } from './mercenaryProfile'
 import { UNIT_TYPE_MAP, UNIT_TYPES } from '../../data/unitTypes'
 import {
-  assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
+  abilitiesOf, assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
   availableTechs, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
   isRuler, MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, persuasionOf, prisonerActionOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
@@ -207,6 +207,21 @@ function summonStats(game: GameState, id: string): KnightView['stats'] {
   ]
 }
 
+/** A knight's 統率・武力・知力 and all five abilities as they work with them now (実効の能力値: abilitiesOf) */
+function knightAbilities(game: GameState, id: string): Pick<KnightView, 'stats' | 'abilities'> {
+  const abilities = abilitiesOf(game, id)
+  if (!abilities) return {}
+  const { leadership, strength, intelligence, politics, charm } = abilities
+  return {
+    stats: [
+      { label: '統率', value: leadership },
+      { label: '武力', value: strength },
+      { label: '知力', value: intelligence },
+    ],
+    abilities: { leadership, strength, intelligence, politics, charm },
+  }
+}
+
 export function knightView(game: GameState, id: string): KnightView {
   const character = characterOf(game, id)
   if (!character) return { id, name: id }
@@ -251,21 +266,8 @@ export function knightView(game: GameState, id: string): KnightView {
       ...(persuasion ? [`${CHARACTER_MAP[persuasion.prisoner]?.name ?? persuasion.prisoner}を説得予約中`] : []),
       ...(movement ? [`${cityName(movement.to)}へ${movement.kind === 'return' ? '帰還中' : away}`] : []),
     ].join(' / '),
-    // A summoned unit shows its HP, attack and defense in place of its abilities
-    ...(isSummon(id) ? { stats: summonStats(game, id) } : {
-      stats: [
-        { label: '統率', value: character.leadership },
-        { label: '武力', value: character.strength },
-        { label: '知力', value: character.intelligence },
-      ],
-      abilities: {
-        leadership: character.leadership,
-        strength: character.strength,
-        intelligence: character.intelligence,
-        politics: character.politics,
-        charm: character.charm,
-      },
-    }),
+    // A summoned unit shows its HP, attack and defense in place of its abilities; a knight their abilities as they are now (abilitiesOf)
+    ...(isSummon(id) ? { stats: summonStats(game, id) } : knightAbilities(game, id)),
     defaultUnitType: defaultUnitType(game, id),
     unitTypes: unitTypesOf(game, id),
     commandRank: commandRank(game, id),
@@ -448,7 +450,9 @@ export function domesticStats(game: GameState, cityId: string): CityStatView[] {
 export function populationGrowthView(game: GameState, cityId: string): PopulationGrowthView {
   const { tier, fixedScale, populationGrowth: growth } = cityOutput(game, cityId)
   const city = game.cities[cityId]
-  const lord = CHARACTER_MAP[governorOf(game, cityId) ?? '']
+  const lordId = governorOf(game, cityId)
+  const lord = lordId ? CHARACTER_MAP[lordId] : undefined
+  const lordAbilities = lordId ? abilitiesOf(game, lordId) : undefined
   const fixed = (value: number) => Math.round(value).toLocaleString()
   return {
     perTurn: growth.total,
@@ -456,7 +460,7 @@ export function populationGrowthView(game: GameState, cityId: string): Populatio
     details: [
       `経済 +${fixed(growth.economy)}（商業 ${city.market}×${BALANCE.POP_GROWTH_COEF_MARKET} + 生産 ${city.production}×${BALANCE.POP_GROWTH_COEF_PRODUCTION}）`,
       `施設 +${fixed(growth.facilities)}（${city.buildings.length}件×${BALANCE.POP_GROWTH_FACILITY_BASE}）`,
-      lord ? `領主 ×${growth.governor.toFixed(2)}（${lord.name}: 政治 ${lord.politics} + 魅力 ${lord.charm}）` : '領主 ×1.00（不在）',
+      lord && lordAbilities ? `領主 ×${growth.governor.toFixed(2)}（${lord.name}: 政治 ${lordAbilities.politics} + 魅力 ${lordAbilities.charm}）` : '領主 ×1.00（不在）',
       ...(growth.buildingPct ? [`人口の伸び +${Math.round(growth.buildingPct * 100)}%（施設の効果）`] : []),
     ],
   }

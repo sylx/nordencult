@@ -8,7 +8,7 @@ import { TECH_LIST, TECH_MAP } from '../data/techs'
 import { UNIT_TYPE_MAP } from '../data/unitTypes'
 import { SCENES, isDialogueId, type DialogueId } from '../dialogue'
 import {
-  awayReason, createInitialState, battlesOf, characterOf, charactersIn, cityEvents, cityRecords, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
+  abilitiesOf, awayReason, createInitialState, battlesOf, characterOf, charactersIn, cityEvents, cityRecords, debugSummon, isSummon, renameProblem, renameSummon, summonStrength, withSummonHp, clearFlag, citiesOf, dateOf, debugAddRelic, debugEquipRelic, debugImprison, debugUnequipRelic, equipmentOf, BALANCE, debugAddResearchPoints, debugCompleteTech, debugFillConstruction, debugFillResearch, debugSetCity, debugSetGold,
   debugSetMercenarySoldiers, debugSetStanding, endFactionTurn, setFlag, factionPower, governorOf, isMercenary, isPlayerFaction, isRecovering, isRuler, addPrisonerOrder, cancelPrisonerOrder, debugExecute, debugSetPrisonerMonths, executionDeserters, executionGrudges, holderOf, persuadeChance, persuadeFactors, persuaderProblem, persuaders, prisonerActionOf, prisonerProblem, prisonerRecords, relationTo, succeed, successorCandidates, mercenaryAt, movementOf, ownerOf, prisonerMonths, prisonerMovementOf, prisonersIn, relicsOf, researchOf, researchOutput, resolveBattle, rulerOf, turnOrder, unitTypesOf, viewFaction,
   type BattleFate, type BattleSide, type BattleWinner, type CityChronicleEvent, type CityConstruction, type CityLogStat, type CityId, type DebugCityField, type FactionId, type GameState, type GameStore, type RelicItem,
 } from '../game'
@@ -95,6 +95,10 @@ function dialogueInput(id: DialogueId, pairs: readonly string[], state: GameStat
   if (missing.length > 0) throw new DebugError(`入力が足りません（この状態では決められません）: ${missing.join('・')}`)
   return input
 }
+
+/** 政治・知力・統率・武力・魅力 in a line */
+const abilityLine = (a: { politics: number; intelligence: number; leadership: number; strength: number; charm: number }) =>
+  `政治${a.politics} 知力${a.intelligence} 統率${a.leadership} 武力${a.strength} 魅力${a.charm}`
 
 const inputLabel = (input: object | null | undefined) => (input ? Object.entries(input).map(([k, v]) => `${k}=${v}`).join(' ') : 'なし')
 
@@ -573,7 +577,8 @@ export const DEBUG_COMMANDS: readonly Command[] = [
             ['怨恨勢力', grudge ? factionName(grudge) : 'なし'],
             ['状態', prisoner ? `捕虜（捕縛から${prisonerMonths(state, id)}ヶ月目）` : awayReason(state, id) ?? '待機'],
             ['君主', isRuler(state, id) ? `${factionName(factionId!)}の君主` : '—'],
-            ['能力', `政治${knight.politics} 知力${knight.intelligence} 統率${knight.leadership} 武力${knight.strength} 魅力${knight.charm}`],
+            ['能力', abilityLine(abilitiesOf(state, id) ?? knight)],
+            ...(abilityLine(abilitiesOf(state, id) ?? knight) !== abilityLine(knight) ? [['能力（データ）', abilityLine(knight)]] : []),
             ['兵種', unitTypesOf(state, id).map((type) => UNIT_TYPE_MAP[type]?.name ?? type).join('・')],
             ['装備', isMercenary(id) ? '（傭兵は装備できない）' : equipmentLabel(state, id)],
           ])
@@ -685,7 +690,7 @@ export const DEBUG_COMMANDS: readonly Command[] = [
               ...(problem ? [`登用できません: ${problem}`] : []),
               ...table([
                 ['id', '説得役', '魅力', '関係', '成功率'],
-                ...ids.map((p) => [p, CHARACTER_MAP[p]?.name ?? p, `${CHARACTER_MAP[p]?.charm ?? ''}`, relationTo(id, p) ?? '', percent(persuadeChance(state, id, p))]),
+                ...ids.map((p) => [p, CHARACTER_MAP[p]?.name ?? p, `${abilitiesOf(state, p)?.charm ?? ''}`, relationTo(id, p) ?? '', percent(persuadeChance(state, id, p))]),
               ]),
             ]
           }

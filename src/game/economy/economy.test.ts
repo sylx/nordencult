@@ -12,6 +12,9 @@ import {
 } from '..'
 import { playing } from '../testing'
 
+/** No growth nor conditions: the characters' abilities are the data's */
+const DATA = { characters: {}, summons: {} }
+
 // The tests' own buildings, so that they do not follow the game's data
 vi.mock('../../data/buildingData.json', () => ({
   default: [
@@ -62,24 +65,24 @@ describe('city output', () => {
 
   it('gives a governor bonuses from their abilities, none at ABILITY_BASE or below', () => {
     const marcus = CHARACTER_MAP['029'] // 政治 96・知力 90・魅力 89
-    expect(governorBonus('029')).toEqual({
+    expect(governorBonus(DATA, '029')).toEqual({
       market: scale(marcus.politics) * BALANCE.GOVERNOR_MAX_BONUS,
       production: scale((marcus.politics + marcus.intelligence) / 2) * BALANCE.GOVERNOR_MAX_BONUS,
     })
-    expect(governorBonus(undefined)).toEqual({ market: 0, production: 0 })
+    expect(governorBonus(DATA, undefined)).toEqual({ market: 0, production: 0 })
     // ミレイ (013) has 政治 19: no 商業 bonus, nothing below zero
-    expect(governorBonus('013').market).toBe(0)
+    expect(governorBonus(DATA, '013').market).toBe(0)
   })
 
   it('sums the officers\' abilities, weighed as each role weighs them, into the role\'s power', () => {
     const c = (id: string) => CHARACTER_MAP[id]
-    expect(officerAbility('029', 'commerce')).toBeCloseTo((c('029').politics * 2 + c('029').intelligence) / 3)
-    expect(officerAbility('029', 'production')).toBeCloseTo((c('029').politics * 2 + c('029').intelligence) / 3)
-    expect(officerAbility('027', 'training')).toBeCloseTo((c('027').strength * 2 + c('027').leadership) / 3)
-    expect(officerAbility('016', 'recruitment')).toBeCloseTo((c('016').charm * 3 + c('016').strength) / 4)
-    expect(officerAbility('029', 'research')).toBe(c('029').intelligence)
-    expect(officerPower({ training: ['016', '027'] }).training).toBeCloseTo(officerAbility('016', 'training') + officerAbility('027', 'training'))
-    expect(officerPower({})).toEqual({ commerce: 0, production: 0, training: 0, recruitment: 0, research: 0 })
+    expect(officerAbility(DATA, '029', 'commerce')).toBeCloseTo((c('029').politics * 2 + c('029').intelligence) / 3)
+    expect(officerAbility(DATA, '029', 'production')).toBeCloseTo((c('029').politics * 2 + c('029').intelligence) / 3)
+    expect(officerAbility(DATA, '027', 'training')).toBeCloseTo((c('027').strength * 2 + c('027').leadership) / 3)
+    expect(officerAbility(DATA, '016', 'recruitment')).toBeCloseTo((c('016').charm * 3 + c('016').strength) / 4)
+    expect(officerAbility(DATA, '029', 'research')).toBe(c('029').intelligence)
+    expect(officerPower(DATA, { training: ['016', '027'] }).training).toBeCloseTo(officerAbility(DATA, '016', 'training') + officerAbility(DATA, '027', 'training'))
+    expect(officerPower(DATA, {})).toEqual({ commerce: 0, production: 0, training: 0, recruitment: 0, research: 0 })
   })
 
   it('raises the base by the gold spent and the power, its fraction rounded up by that chance, and trains by the power', () => {
@@ -103,7 +106,7 @@ describe('city output', () => {
 
   it('forecasts what the funded officers do next turn from what is left of their budget', () => {
     let state = assign(playing('carta'), FLUEN, '016', 'commerce')
-    const power = officerAbility('016', 'commerce')
+    const power = officerAbility(DATA, '016', 'commerce')
     // No budget: they spend nothing
     expect(cityOutput(state, FLUEN).affairs.commerce).toEqual({ spend: [0, 0], gain: [0, 0] })
     state = setAffairsBudget(state, FLUEN, 'commerce', 400)
@@ -121,7 +124,7 @@ describe('city output', () => {
   it('applies the governor and the buildings to 商業 and 生産, not the officers', () => {
     let state = playing('carta')
     const city = CITY_MAP[FLUEN]
-    const governor = governorBonus('029')
+    const governor = governorBonus(DATA, '029')
     const market = BUILDING_MAP.market.effects.find((e) => e.kind === 'marketPct')!
     expect(cityOutput(state, FLUEN)).toMatchObject({
       baseMarket: city.market,
@@ -197,7 +200,7 @@ describe('economy run', () => {
     const morale = state.cities[FLUEN].troopMorale
     expect(runEconomy(state, 2).cities[FLUEN].troopMorale).toBe(morale + BALANCE.NATURAL_TRAINING)
     state = assign(state, FLUEN, '027', 'training')
-    const training = Math.round(BALANCE.NATURAL_TRAINING + officerTraining(officerAbility('027', 'training')))
+    const training = Math.round(BALANCE.NATURAL_TRAINING + officerTraining(officerAbility(DATA, '027', 'training')))
     expect(cityOutput(state, FLUEN).training).toBe(training)
     expect(runEconomy(state, 2).cities[FLUEN].troopMorale).toBe(morale + training)
     expect(runEconomy(withCity(state, FLUEN, { troopMorale: MAX_MORALE }), 2).cities[FLUEN].troopMorale).toBe(MAX_MORALE)
@@ -214,8 +217,8 @@ describe('economy run', () => {
     // Each role rolls the gold, then the rounding: 商業 spends the least, rounded down, 生産 the most, rounded up
     const rolls = [0, 0.9999, 0.9999, 0]
     const next = runEconomy(state, 2, () => rolls.shift()!)
-    const commerce = Math.floor(affairsGrowth('commerce', officerAbility('016', 'commerce'), min))
-    const production = Math.ceil(affairsGrowth('production', officerAbility('027', 'production'), max))
+    const commerce = Math.floor(affairsGrowth('commerce', officerAbility(DATA, '016', 'commerce'), min))
+    const production = Math.ceil(affairsGrowth('production', officerAbility(DATA, '027', 'production'), max))
     expect(next.cities[FLUEN]).toMatchObject({
       market: state.cities[FLUEN].market + commerce,
       production: state.cities[FLUEN].production + production,
@@ -323,7 +326,7 @@ describe('economy run', () => {
     state = setAffairsBudget(state, FLUEN, 'recruitment', 500)
     const city = state.cities[FLUEN]
     const output = cityOutput(state, FLUEN)
-    const soldiers = affairsGain('recruitment', officerAbility('016', 'recruitment'), BALANCE.AFFAIRS_BUDGET_MIN)
+    const soldiers = affairsGain('recruitment', officerAbility(DATA, '016', 'recruitment'), BALANCE.AFFAIRS_BUDGET_MIN)
     expect(soldiers).toBeGreaterThan(0)
     expect(output.affairs.recruitment?.gain[0]).toBe(soldiers)
     const next = runEconomy(state, 2, () => 0).cities[FLUEN]
@@ -351,7 +354,7 @@ describe('economy run', () => {
     state = setAffairsBudget(setOfficers(state, FLUEN, 'commerce', ['015']), FLUEN, 'commerce', 300)
     const city = state.cities[FLUEN]
     // The least gold, its fraction rounded up
-    const gain = Math.ceil(affairsGrowth('commerce', officerAbility('015', 'commerce'), BALANCE.AFFAIRS_BUDGET_MIN))
+    const gain = Math.ceil(affairsGrowth('commerce', officerAbility(DATA, '015', 'commerce'), BALANCE.AFFAIRS_BUDGET_MIN))
     const next = runEconomy(state, 2, () => 0).cities[FLUEN]
     expect(next.market).toBe(city.market + gain)
     const lord = CHARACTER_MAP[city.assignments.governor!]

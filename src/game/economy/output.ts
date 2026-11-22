@@ -1,5 +1,5 @@
 import { BUILDING_MAP, type BuildingEffect, type BuildingEffectKind, type CityTier } from '../../data/buildings'
-import { CHARACTER_MAP } from '../../data/character'
+import { abilitiesOf, type CharacterLookup } from '../growth/abilities'
 import { CITY_MAP } from '../../data/city'
 import { TECH_MAP } from '../../data/techs'
 import type { CharacterId, CityAssignments, CityId, CityState, FundedRole, GameState, OfficerRole } from '../types'
@@ -50,8 +50,8 @@ export type BuildingBonus = Record<Exclude<BuildingEffectKind, 'etc' | 'research
 /** 0 up to ABILITY_BASE, 1 at 100 */
 const abilityScale = (value: number) => Math.max(0, (value - ABILITY_BASE) / (100 - ABILITY_BASE))
 
-export function governorBonus(characterId: CharacterId | undefined): GovernorBonus {
-  const character = characterId ? CHARACTER_MAP[characterId] : undefined
+export function governorBonus(characters: CharacterLookup, characterId: CharacterId | undefined): GovernorBonus {
+  const character = characterId ? abilitiesOf(characters, characterId) : undefined
   if (!character) return { market: 0, production: 0 }
   return {
     market: abilityScale(character.politics) * GOVERNOR_MAX_BONUS,
@@ -73,11 +73,14 @@ export interface PopulationGrowth {
   total: number
 }
 
-/** The population a city of these base 商業・生産, buildings and lord gains in a turn (its faction's technologies `tech`) */
+/**
+ * The population a city of these base 商業・生産, buildings and lord gains in a turn (its faction's technologies `tech`);
+ * `characters` for the lord's abilities (abilitiesOf)
+ */
 export function populationGrowth(
-  city: Pick<CityState, 'market' | 'production' | 'buildings' | 'assignments'>, tech: BuildingBonus = NO_BONUS,
+  characters: CharacterLookup, city: Pick<CityState, 'market' | 'production' | 'buildings' | 'assignments'>, tech: BuildingBonus = NO_BONUS,
 ): PopulationGrowth {
-  const lord = city.assignments.governor ? CHARACTER_MAP[city.assignments.governor] : undefined
+  const lord = city.assignments.governor ? abilitiesOf(characters, city.assignments.governor) : undefined
   const economy = city.market * POP_GROWTH_COEF_MARKET + city.production * POP_GROWTH_COEF_PRODUCTION
   const facilities = city.buildings.length * POP_GROWTH_FACILITY_BASE
   const governor = lord ? 1 + (lord.politics + lord.charm) / POP_GROWTH_GOVERNOR_DIVISOR : 1
@@ -96,15 +99,15 @@ export function turnsToNextTier(population: number, growth: number): number | nu
 }
 
 /** A knight's weighted ability for a role, e.g. (政治×2 + 知力) / 3 for 商業 */
-export function officerAbility(characterId: CharacterId, role: OfficerRole): number {
-  const character = CHARACTER_MAP[characterId]
+export function officerAbility(characters: CharacterLookup, characterId: CharacterId, role: OfficerRole): number {
+  const character = abilitiesOf(characters, characterId)
   if (!character) return 0
   const weights = Object.entries(OFFICER_WEIGHTS[role]) as [Ability, number][]
   return weights.reduce((sum, [ability, weight]) => sum + character[ability] * weight, 0) / weights.reduce((sum, [, weight]) => sum + weight, 0)
 }
 
-export function officerPower(officers: CityAssignments['officers']): OfficerPower {
-  const power = (role: OfficerRole) => (officers[role] ?? []).reduce((sum, id) => sum + officerAbility(id, role), 0)
+export function officerPower(characters: CharacterLookup, officers: CityAssignments['officers']): OfficerPower {
+  const power = (role: OfficerRole) => (officers[role] ?? []).reduce((sum, id) => sum + officerAbility(characters, id, role), 0)
   return {
     commerce: power('commerce'), production: power('production'), training: power('training'), recruitment: power('recruitment'),
     research: power('research'),
@@ -210,15 +213,18 @@ export interface CityOutput {
 
 /** What a city in the state puts out (the economy run applies it at the start of the next turn) */
 export function cityOutput(state: GameState, cityId: CityId): CityOutput {
-  return outputOf(state.cities[cityId], cityId, cityTechBonus(state, cityId))
+  return outputOf(state, state.cities[cityId], cityId, cityTechBonus(state, cityId))
 }
 
-/** What a city puts out, its faction having researched technologies of these bonuses (`tech`) */
-export function outputOf(city: CityState, cityId: CityId, tech: BuildingBonus = NO_BONUS): CityOutput {
+/**
+ * What a city puts out, its faction having researched technologies of these bonuses (`tech`); `characters` for the
+ * abilities of its lord and officers (abilitiesOf)
+ */
+export function outputOf(characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus = NO_BONUS): CityOutput {
   const { market: baseMarket, production: baseProduction } = city
   const tier = tierOf(city.population)
-  const governor = governorBonus(city.assignments.governor)
-  const officers = officerPower(city.assignments.officers)
+  const governor = governorBonus(characters, city.assignments.governor)
+  const officers = officerPower(characters, city.assignments.officers)
   const buildings = buildingBonus(city.buildings)
   const market = Math.round(baseMarket * (1 + governor.market + buildings.marketPct + tech.marketPct))
   const production = Math.round(baseProduction * (1 + governor.production + buildings.productionPct + tech.productionPct))
@@ -232,7 +238,7 @@ export function outputOf(city: CityState, cityId: CityId, tech: BuildingBonus = 
     const gain = (spent: number, roll: number) => affairsGain(role, officers[role], spent, recruitPct, () => roll)
     affairs[role] = { spend, gain: [gain(spend[0], 1), gain(spend[1], 0)] }
   }
-  const growth = populationGrowth(city, tech)
+  const growth = populationGrowth(characters, city, tech)
   const fixedScale = hasFixedScale(cityId)
   return {
     tier,

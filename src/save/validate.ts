@@ -4,7 +4,7 @@ import { CITY_LIST, CITY_MAP } from '../data/city'
 import { FACTION_MAP } from '../data/faction'
 import { RELIC_MAP } from '../data/relics'
 import { TECH_MAP } from '../data/techs'
-import { createInitialState, wanderer, type CharacterState, type GameState } from '../game'
+import { ABILITY_KEYS, createInitialState, isGrowthUnitType, wanderer, type CharacterState, type GameState } from '../game'
 
 /** The first problems are enough to tell why a save is not read */
 const LIMIT = 8
@@ -88,6 +88,19 @@ export function saveProblems(state: GameState): string[] {
     if (c.cityId !== null) city(c.cityId, `騎士 ${id}`)
     if (c.factionId !== null) faction(c.factionId, `騎士 ${id}`)
     if (c.roaming !== undefined) city(c.roaming, `騎士 ${id}`)
+    if (c.growth !== undefined) {
+      const { combat, domestic, gains } = c.growth
+      const exp = (value: unknown) => typeof value === 'number' && value >= 0
+      if (kindOf(combat) !== 'object' || !Object.entries(combat).every(([type, value]) => isGrowthUnitType(type) && exp(value))
+        || !exp(domestic) || kindOf(gains) !== 'object'
+        || !Object.entries(gains).every(([key, value]) => (ABILITY_KEYS as readonly string[]).includes(key) && Number.isInteger(value))) {
+        add(`騎士 ${id}: 成長の形が違います`)
+      }
+    }
+    if (c.conditions !== undefined && (kindOf(c.conditions) !== 'object'
+      || !Object.entries(c.conditions).every(([kind, value]) => (kind === 'injured' || kind === 'sick') && Number.isInteger(value?.until)))) {
+      add(`騎士 ${id}: 状態（負傷・病気）の形が違います`)
+    }
   }
   for (const id of Object.keys(state.summons)) character(id, '召喚ユニット')
   for (const [factionId, id] of Object.entries(state.rulers)) {

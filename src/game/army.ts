@@ -2,7 +2,8 @@ import { CHARACTER_MAP } from '../data/character'
 import { DEFAULT_UNIT_TYPES, UNIT_TYPES_BY_CHARACTER_TYPE, type UnitTypeId } from '../data/unitTypes'
 import { MERCENARY_MORALE, SORTIE_REFUND_RATE, SORTIE_SUMMON_SUPPLIES, SORTIE_SUPPLIES, SUMMON_MORALE } from './economy/balance'
 import { equipmentEffects } from './relics/box'
-import { characterOf, isSummon } from './summons/character'
+import { abilitiesOf } from './growth/abilities'
+import { isSummon } from './summons/character'
 import type { ArmyUnit, CharacterId, GameState } from './types'
 
 /** A mercenary (傭兵): a character with Character.mercenaryInfo, hired or not */
@@ -75,11 +76,11 @@ export const defaultUnitType = (state: Pick<GameState, 'summons'>, characterId: 
 export const INDIRECT_ABILITY_RATE = 0.5
 
 /**
- * The 統率・武力・知力 a unit fights with: its knight's, or INDIRECT_ABILITY_RATE of the commander's
+ * The 統率・武力・知力 a unit fights with: its knight's (実効の能力値: abilitiesOf), or INDIRECT_ABILITY_RATE of the commander's
  * for a unit they lead indirectly (so its attack and defense come from half of theirs). undefined: nobody leads it
  */
-export function unitAbilities(state: Pick<GameState, 'summons'>, knightId: CharacterId | null, commander: CharacterId | null) {
-  const leader = characterOf(state, knightId ?? commander ?? '')
+export function unitAbilities(state: Pick<GameState, 'summons' | 'characters'>, knightId: CharacterId | null, commander: CharacterId | null) {
+  const leader = abilitiesOf(state, knightId ?? commander ?? '')
   if (!leader) return undefined
   const rate = knightId === null ? INDIRECT_ABILITY_RATE : 1
   return {

@@ -4,7 +4,7 @@ import { CharacterImage } from '../../components/CharacterImage'
 import { CHARACTER_MAP, CHARACTER_TYPE_LABELS } from '../../data/character'
 import { CITY_MAP } from '../../data/city'
 import { UNIT_TYPE_MAP } from '../../data/unitTypes'
-import { defaultUnitType, mercenaryAt, mercenaryRank, type GameState } from '../../game'
+import { abilitiesOf, defaultUnitType, mercenaryAt, mercenaryRank, type GameState } from '../../game'
 
 // Apart from views.ts, which brings the battle's and the map's code with it: the dialogue editor shows this too
 
@@ -21,9 +21,13 @@ function mercenaryUnit(id: string) {
   return { unitType: UNIT_TYPE_MAP[type]?.name ?? type, unitImage: UNIT_IMAGES[type] }
 }
 
-/** A mercenary's knight as their profile shows them, without what the game state says of them: face, figure, type and abilities */
-export function mercenaryKnight(id: string): KnightView {
+/**
+ * A mercenary's knight as their profile shows them, without what the game state says of them: face, figure, type and
+ * abilities (as they are now in `game`: lowered by 負傷・病気; the data's without it)
+ */
+export function mercenaryKnight(id: string, game?: GameState): KnightView {
   const character = CHARACTER_MAP[id]
+  const { leadership, strength, intelligence, politics, charm } = (game && abilitiesOf(game, id)) ?? character
   return {
     id,
     name: character.name,
@@ -31,9 +35,7 @@ export function mercenaryKnight(id: string): KnightView {
     image: createElement(CharacterImage, { character, style: { height: 'auto' } }),
     subtitle: CHARACTER_TYPE_LABELS[character.type],
     biography: character.biography,
-    abilities: {
-      leadership: character.leadership, strength: character.strength, intelligence: character.intelligence, politics: character.politics, charm: character.charm,
-    },
+    abilities: { leadership, strength, intelligence, politics, charm },
   }
 }
 
@@ -41,7 +43,7 @@ export function mercenaryKnight(id: string): KnightView {
  * Who a mercenary is, for their profile: their company, unit, strength, rank and the city they are in, hired or not.
  * `knight` is their knight's view (the screens give knightView's)
  */
-export function mercenaryProfile(game: GameState, id: string, knight: KnightView = mercenaryKnight(id)): MercenaryProfileView {
+export function mercenaryProfile(game: GameState, id: string, knight: KnightView = mercenaryKnight(id, game)): MercenaryProfileView {
   const info = CHARACTER_MAP[id].mercenaryInfo!
   const city = mercenaryAt(game, id) ?? game.characters[id].roaming ?? ''
   return {

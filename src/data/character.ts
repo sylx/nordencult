@@ -40,6 +40,31 @@ export function nextCharacterId(ids: readonly string[]): string | null {
   return next < SPECIAL_CHARACTER_IDS.min ? String(next).padStart(3, '0') : null
 }
 
+/** 成長度 (1..5): how fast a knight grows from experience; 3 when the data leaves it out. No screen shows it */
+export type GrowthRate = 1 | 2 | 3 | 4 | 5
+
+export const DEFAULT_GROWTH_RATE: GrowthRate = 3
+
+/**
+ * Abilities a knight has from the data alone, never gained by experience: 方円 (迎撃 +10%) and 鉄壁 (迎撃 +20%), one of
+ * them at most (鉄壁 counts when both are given: they do not add up)
+ */
+export type CharacterTrait = 'formation' | 'ironWall'
+
+export const CHARACTER_TRAITS: readonly CharacterTrait[] = ['formation', 'ironWall']
+
+export const CHARACTER_TRAIT_LABELS: Readonly<Record<CharacterTrait, string>> = { formation: '方円', ironWall: '鉄壁' }
+
+/**
+ * 専門: the 系統 of technologies a knight's research as a 研究担当官 is worth more for (魔法文明・物理文明・兵法), from the
+ * data alone. 兵法 is the tree of technologies with no branch (TechBranch)
+ */
+export type CharacterSpecialty = 'arcane' | 'physical' | 'tactics'
+
+export const CHARACTER_SPECIALTIES: readonly CharacterSpecialty[] = ['arcane', 'physical', 'tactics']
+
+export const CHARACTER_SPECIALTY_LABELS: Readonly<Record<CharacterSpecialty, string>> = { arcane: '魔法文明', physical: '物理文明', tactics: '兵法' }
+
 /** Where a character is drawn on the sprite sheets (src/assets/character-<n>.webp; sizes in characterSprite.json, read through characterSheets.ts) */
 export interface CharacterImageInfo {
   /** Which sheet, and the cell's top left on it */
@@ -98,6 +123,12 @@ export interface Character {
   biography?: string
   /** Head of their faction */
   isPatriarch?: boolean
+  /** 成長度. Omitted: DEFAULT_GROWTH_RATE */
+  growthRate?: GrowthRate
+  /** 方円・鉄壁 (one of them at most) */
+  traits?: CharacterTrait[]
+  /** 専門 */
+  specialty?: CharacterSpecialty
 }
 
 /** Where a character serves when the game starts */
@@ -120,3 +151,6 @@ export const CHARACTER_LIST: readonly Character[] = characterData as Character[]
 export const CHARACTER_MAP: Readonly<Record<string, Character>> = Object.fromEntries(CHARACTER_LIST.map((c) => [c.id, c]))
 
 export const CHARACTER_START: readonly CharacterStart[] = characterStart
+
+/** A character's 成長度 (DEFAULT_GROWTH_RATE when the data leaves it out or they are not in it) */
+export const growthRateOf = (id: string): GrowthRate => CHARACTER_MAP[id]?.growthRate ?? DEFAULT_GROWTH_RATE

@@ -1,5 +1,4 @@
 import { BUILDING_MAP, upgradesOf } from '../../data/buildings'
-import { CHARACTER_MAP } from '../../data/character'
 import { CITY_MAP } from '../../data/city'
 import { relicName } from '../../data/relics'
 import { TECH_MAP } from '../../data/techs'
@@ -11,6 +10,7 @@ import { addRelic, facilityRelics, freeFacilityRelic, withRelicItem } from '../r
 import type { AssignmentRole, CharacterId, CityAssignments, CityId, CityState, FundedRole, GameState, OfficerRole, RelicItem } from '../types'
 import { AFFAIRS_BUDGET_LIMIT, OFFICERS_PER_ROLE, RECRUIT_GOLD } from './balance'
 import { cityOutput } from './output'
+import { abilityOf } from '../growth/abilities'
 
 /**
  * The domestic commands of a city: assigning its knights, building and
@@ -80,7 +80,7 @@ export function successorLord(
     const character = state.characters[id]
     return character.cityId === cityId && character.factionId === owner && !character.prisoner && !excluded.has(id) && !hasOwnSoldiers(id)
   })
-  const politics = (id: CharacterId) => CHARACTER_MAP[id]?.politics ?? 0
+  const politics = (id: CharacterId) => abilityOf(state, id, 'politics')
   const best = Math.max(...candidates.map(politics))
   const top = candidates.filter((id) => politics(id) === best)
   return top.length > 0 ? top[Math.floor(random() * top.length)] : undefined

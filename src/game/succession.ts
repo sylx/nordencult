@@ -6,6 +6,7 @@ import { collapseFaction } from './fall'
 import { isPlayerFaction, movementOf } from './queries'
 import { isFamily, relationTo } from './relations'
 import type { CharacterId, FactionId, GameState, RulerSucceeded } from './types'
+import { abilityOf } from './growth/abilities'
 
 /**
  * 後継者: a faction whose head (君主) is executed is followed by another of its knights (succeed). A faction the player
@@ -30,7 +31,7 @@ export function chooseSuccessor(state: GameState, factionId: FactionId, previous
   const candidates = successorCandidates(state, factionId)
   const family = candidates.filter((id) => isFamily(relationTo(previous, id)))
   const pool = family.length > 0 ? family : candidates
-  const weight = (id: CharacterId) => Math.max(1, CHARACTER_MAP[id]?.politics ?? 0)
+  const weight = (id: CharacterId) => Math.max(1, abilityOf(state, id, 'politics'))
   let roll = random() * pool.reduce((sum, id) => sum + weight(id), 0)
   for (const id of pool) {
     roll -= weight(id)

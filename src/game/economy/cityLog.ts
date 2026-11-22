@@ -1,4 +1,5 @@
 import { CHARACTER_MAP } from '../../data/character'
+import { abilitiesOf, type CharacterLookup } from '../growth/abilities'
 import { MAX_MORALE } from '../army'
 import type {
   AffairsResult, CityChange, CityChangePart, CityEconomy, CityId, CityLogLine, CityRecord, CityState, ConstructionWork,
@@ -20,8 +21,8 @@ const num = (value: number, digits = 2) => value.toLocaleString('ja-JP', { maxim
 const pct = (fraction: number) => `${num(fraction * 100)}%`
 
 /** `tech`: the bonuses of the technologies the city's faction has researched */
-export function cityRecord(city: CityState, cityId: CityId, turn: number, tech?: BuildingBonus): CityRecord {
-  const { market, production, baseMarket, baseProduction } = outputOf(city, cityId, tech)
+export function cityRecord(characters: CharacterLookup, city: CityState, cityId: CityId, turn: number, tech?: BuildingBonus): CityRecord {
+  const { market, production, baseMarket, baseProduction } = outputOf(characters, city, cityId, tech)
   return { turn, population: city.population, market, production, baseMarket, baseProduction }
 }
 
@@ -40,8 +41,8 @@ function baseLine(
 }
 
 /** The population growth: floor((経済 + 施設) × 領主 × (1 + 施設の人口の伸び)) (populationGrowth) */
-function populationLine(before: CityState, after: CityState, growth: PopulationGrowth): CityLogLine {
-  const lord = after.assignments.governor ? CHARACTER_MAP[after.assignments.governor] : undefined
+function populationLine(characters: CharacterLookup, before: CityState, after: CityState, growth: PopulationGrowth): CityLogLine {
+  const lord = after.assignments.governor ? abilitiesOf(characters, after.assignments.governor) : undefined
   const economy = `経済 (商業 ${num(after.market)} × ${POP_GROWTH_COEF_MARKET} + 生産 ${num(after.production)} × ${POP_GROWTH_COEF_PRODUCTION} = ${num(growth.economy)})`
   const facilities = `施設 (${after.buildings.length} × ${POP_GROWTH_FACILITY_BASE} = ${num(growth.facilities)})`
   const governor = lord
@@ -74,14 +75,14 @@ function effectiveLine(stat: 'market' | 'production', before: CityOutput, after:
  * faction's technologies after the run
  */
 export function explainCity(
-  cityId: CityId, before: CityState, after: CityState, output: CityOutput,
+  characters: CharacterLookup, cityId: CityId, before: CityState, after: CityState, output: CityOutput,
   affairs: Partial<Record<'commerce' | 'production', AffairsResult>>, growth: PopulationGrowth, tech?: BuildingBonus,
 ): CityLogLine[] {
-  const next = outputOf(after, cityId, tech)
+  const next = outputOf(characters, after, cityId, tech)
   return [
     baseLine('commerce', before, after, output, affairs.commerce),
     baseLine('production', before, after, output, affairs.production),
-    populationLine(before, after, growth),
+    populationLine(characters, before, after, growth),
     effectiveLine('market', output, next),
     effectiveLine('production', output, next),
   ]
@@ -98,10 +99,10 @@ const WORK_INTO: Readonly<Record<ConstructionWork['kind'], string>> = { building
  * (the domestic screen: 前ターンの変化). The arguments are those of explainCity
  */
 export function explainChanges(
-  cityId: CityId, before: CityState, after: CityState, output: CityOutput, affairs: CityEconomy['affairs'], growth: PopulationGrowth,
-  tech?: BuildingBonus,
+  characters: CharacterLookup, cityId: CityId, before: CityState, after: CityState, output: CityOutput, affairs: CityEconomy['affairs'],
+  growth: PopulationGrowth, tech?: BuildingBonus,
 ): CityChange[] {
-  const next = outputOf(after, cityId, tech)
+  const next = outputOf(characters, after, cityId, tech)
   const officers = (role: 'commerce' | 'production' | 'recruitment', gain: (value: number) => string): CityChangePart[] => {
     const result = affairs[role]
     if (result) return [{ label: `担当官（金 ${num(result.spent)}）`, value: gain(result.gain) }]

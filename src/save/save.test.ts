@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHARACTER_START } from '../data/character'
+import { CHARACTER_MAP, CHARACTER_START } from '../data/character'
 import {
-  addOrder, addPrisonerOrder, availableTechs, createGameStore, createInitialState, debugImprison, endFactionTurn, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
+  abilitiesOf, addOrder, addPrisonerOrder, availableTechs, createGameStore, createInitialState, debugImprison, endFactionTurn, mustChooseResearch, resolveBattle, setAffairsBudget, setResearch, startNextBattle, wanderer,
   type GameState,
 } from '../game'
 import { executing, playing } from '../game/testing'
@@ -467,6 +467,48 @@ describe('migrating a save of version 1 (before M011)', () => {
   })
 })
 
+describe('migrating a save of version 2 (before M012)', () => {
+  it('starts every knight with no experience and well, their abilities the data\'s', () => {
+    const state = fought()
+    const migrated = migrate(JSON.parse(JSON.stringify(state)) as Record<string, unknown>, 2)
+    expect(migrated.ok).toBe(true)
+    if (!migrated.ok) return
+    const v3 = migrated.value as unknown as GameState
+    expect(v3).toEqual(state)
+    expect(Object.values(v3.characters).every((c) => c.growth === undefined && c.conditions === undefined)).toBe(true)
+    expect(abilitiesOf(v3, '015')?.leadership).toBe(CHARACTER_MAP['015'].leadership)
+    expect(saveProblems(v3)).toEqual([])
+  })
+})
+
+describe('the knights\' growth and conditions in a save', () => {
+  const growing = (change: Partial<GameState['characters'][string]>): GameState => {
+    const state = fought()
+    return { ...state, characters: { ...state.characters, '015': { ...state.characters['015'], ...change } } }
+  }
+
+  it('go through a save and come back the same', () => {
+    const state = growing({
+      growth: { combat: { cavalry: 700, mage: 20 }, domestic: 50, gains: { leadership: 1, strength: 1 } }, conditions: { injured: { until: 4 } },
+    })
+    const loaded = loadSave(pack(JSON.stringify(toSave(state, 'slot-01', NOW))))
+    expect(loaded.ok && loaded.value.state.characters['015']).toEqual(state.characters['015'])
+    expect(saveProblems(state)).toEqual([])
+  })
+
+  it('are refused when broken', () => {
+    const broken = [
+      growing({ growth: { combat: { landsknecht: 10 } as never, domestic: 0, gains: {} } }),
+      growing({ growth: { combat: { cavalry: -1 }, domestic: 0, gains: {} } }),
+      growing({ growth: { combat: {}, domestic: 0, gains: { luck: 1 } as never } }),
+      growing({ growth: { combat: {}, domestic: 0, gains: { leadership: 0.5 } } }),
+    ]
+    for (const state of broken) expect(saveProblems(state)).toContain('騎士 015: 成長の形が違います')
+    expect(saveProblems(growing({ conditions: { injured: {} } as never }))).toContain('騎士 015: 状態（負傷・病気）の形が違います')
+    expect(saveProblems(growing({ conditions: { cursed: { until: 3 } } as never }))).toContain('騎士 015: 状態（負傷・病気）の形が違います')
+  })
+})
+
 describe('reconciling a save with the game\'s data', () => {
   /** A state as saved before the data had `ids` */
   const without = <K extends 'characters' | 'mercenaries' | 'cities' | 'gold' | 'research' | 'relics' | 'mercenaryStanding'>(state: GameState, key: K, ...ids: string[]): GameState =>
@@ -559,6 +601,12 @@ describe('the saves of every version kept in fixtures/', () => {
     expect(Object.values(state.relics).flat().some((item) => item.equippedBy)).toBe(true)
     expect(Object.values(state.cities).some((city) => city.construction)).toBe(true)
     expect(state.chronicle.battles.length).toBeGreaterThan(0)
+    // From version 3 (M012): knights who have grown, one injured and one sick
+    if (parsed.ok && parsed.value.meta.version >= 3) {
+      expect(Object.values(state.characters).some((c) => c.growth)).toBe(true)
+      expect(Object.values(state.characters).some((c) => c.conditions?.injured)).toBe(true)
+      expect(Object.values(state.characters).some((c) => c.conditions?.sick)).toBe(true)
+    }
 
     const until = state.turn + 5
     for (let steps = 0; state.turn < until; steps++) {

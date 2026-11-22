@@ -16,6 +16,7 @@ import { loseRuler } from './succession'
 import { isSummon } from './summons/character'
 import { releaseSummons } from './summons/summons'
 import type { CharacterId, CharacterState, CityId, FactionId, GameState, Movement, PrisonerOrder, PrisonerOrderDraft, PrisonerRecord } from './types'
+import { abilitiesOf, abilityOf } from './growth/abilities'
 
 /**
  * Prisoners (捕虜): knights captured in a battle are held in a city of the faction that took them
@@ -37,7 +38,7 @@ export const ESCAPE_RATE_MOVING = 2
  */
 export function escapeChance(state: GameState, characterId: CharacterId): number {
   const character = state.characters[characterId]
-  const data = CHARACTER_MAP[characterId]
+  const data = abilitiesOf(state, characterId)
   if (!character?.prisoner || !data || !character.factionId || citiesOf(state, character.factionId).length === 0) return 0
   // One to be released, persuaded or executed this turn stays for it
   if (prisonerActionOf(state, characterId)) return 0
@@ -215,7 +216,7 @@ export function persuadeFactors(state: GameState, prisoner: CharacterId, persuad
   return [
     { label: `信条（${belief ?? 'なし'}）`, value: belief ? PERSUADE_BELIEF[belief]! : PERSUADE_BELIEF_NONE },
     ...tags.filter((tag) => PERSUADE_TRAITS[tag] !== undefined).map((tag) => ({ label: tag, value: PERSUADE_TRAITS[tag]! })),
-    { label: `説得役の魅力（${CHARACTER_MAP[persuader]?.charm ?? 50}）`, value: ((CHARACTER_MAP[persuader]?.charm ?? 50) - 50) * PERSUADE_CHARM_RATE },
+    { label: `説得役の魅力（${abilityOf(state, persuader, 'charm', 50)}）`, value: (abilityOf(state, persuader, 'charm', 50) - 50) * PERSUADE_CHARM_RATE },
     ...(relationShare > 0 ? [{ label: `関係（${relation}）`, value: relationShare }] : []),
     { label: `捕縛から${prisonerMonths(state, prisoner)}ヶ月目`, value: months },
     ...(fallen(state, prisoner) ? [{ label: '元の勢力が滅亡', value: PERSUADE_FALLEN }] : []),

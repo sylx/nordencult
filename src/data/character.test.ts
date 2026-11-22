@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CHARACTER_LIST, CHARACTER_START, isSpecialCharacterId, nextCharacterId } from './character'
+import {
+  CHARACTER_LIST, CHARACTER_SPECIALTIES, CHARACTER_START, CHARACTER_TRAITS, DEFAULT_GROWTH_RATE, growthRateOf, isSpecialCharacterId, nextCharacterId,
+} from './character'
 import { CITY_LIST } from './city'
 import { FACTION_MAP } from './faction'
 import { UNIT_TYPES_BY_CHARACTER_TYPE } from './unitTypes'
@@ -59,6 +61,22 @@ describe('character data', () => {
         if (siblings.has(relation)) expect(siblings.has(back!), `${c.id} と ${characterId}`).toBe(true)
       }
     }
+  })
+
+  it('gives a 成長度 of 1..5, one of 方円・鉄壁 at most, and a 専門 that is one', () => {
+    for (const { id, growthRate, traits, specialty } of CHARACTER_LIST) {
+      if (growthRate !== undefined) expect([1, 2, 3, 4, 5], `${id} の成長度`).toContain(growthRate)
+      for (const trait of traits ?? []) expect(CHARACTER_TRAITS, `${id} の能力`).toContain(trait)
+      expect((traits ?? []).length, `${id} の方円・鉄壁`).toBeLessThanOrEqual(1)
+      if (specialty !== undefined) expect(CHARACTER_SPECIALTIES, `${id} の専門`).toContain(specialty)
+    }
+  })
+
+  it('takes the 成長度 to be 3 when the data leaves it out', () => {
+    expect(DEFAULT_GROWTH_RATE).toBe(3)
+    const omitted = CHARACTER_LIST.find((c) => c.growthRate === undefined)
+    if (omitted) expect(growthRateOf(omitted.id)).toBe(3)
+    expect(growthRateOf('no-such-character')).toBe(3)
   })
 
   it('places no special character (991..999), and makes them 召喚 templates', () => {

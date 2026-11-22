@@ -106,6 +106,47 @@ export interface CharacterState {
    * another city; gone when they are set free
    */
   capturedTurn?: number
+  /**
+   * 成長: the experience gained so far and the abilities it raised (growth/). None: nothing gained yet. A mercenary
+   * and a summoned unit never have it (they do not grow)
+   */
+  growth?: CharacterGrowth
+  /** 負傷・病気, each with the turn it heals (abilitiesOf lowers the abilities meanwhile). None: neither */
+  conditions?: CharacterConditions
+}
+
+/**
+ * The unit types a knight gains experience and a level (兵科 LV) in: not ランツクネヒト (a mercenary's, who never
+ * grows) nor the monsters (a summoned unit's)
+ */
+export type GrowthUnitType = 'cavalry' | 'infantry' | 'archer' | 'rifleman' | 'artillery' | 'mage'
+
+/**
+ * 伸びの系統: what raises which abilities. 武芸 (the combat experience of 騎兵・歩兵・弓兵・ライフル兵・砲兵 together)
+ * raises 統率・武力, 魔術 (that of 魔術師) 知力, 内政 (the domestic experience) 政治・魅力
+ */
+export type GrowthBranch = 'martial' | 'arcane' | 'domestic'
+
+/** The five abilities of a character (政治・知力・統率・武力・魅力) */
+export type AbilityKey = 'politics' | 'intelligence' | 'leadership' | 'strength' | 'charm'
+
+/**
+ * A knight's experience, each kind apart and never mixed, all of it totals that only grow; and the abilities it has
+ * raised. The levels (兵科 LV) and each branch's experience are worked out from the totals (growthUnitLevel, branchExp)
+ */
+export interface CharacterGrowth {
+  /** 戦闘の経験値: each unit type's total (one not listed: 0) */
+  combat: Partial<Record<GrowthUnitType, number>>
+  /** 内政の経験値: the total of serving as a lord or an officer */
+  domestic: number
+  /** What experience has added to the data's abilities (an ability not listed: 0). Kept because a roll picks which of a pair grows */
+  gains: Partial<Record<AbilityKey, number>>
+}
+
+/** 負傷・病気 (both may be at once): each heals as the economy run of turn `until` comes */
+export interface CharacterConditions {
+  injured?: { until: number }
+  sick?: { until: number }
 }
 
 /**

@@ -50,7 +50,7 @@ describe('battleTroops', () => {
       ...battle,
       attacker: { ...battle.attacker, knights: ['015', 'summon-9'], units: [battle.attacker.units[0], { knightId: 'summon-9', unitType: 'dragon', soldiers: 450 }] },
     }
-    const [, status] = battleTroops(withSummon, {}, { 'summon-9': summon }).troops({} as never).map((t) => t.status!)
+    const [, status] = battleTroops(withSummon, {}, { summons: { 'summon-9': summon }, characters: {} }).troops({} as never).map((t) => t.status!)
     expect(status).toMatchObject({
       name: 'イグナーヴ', soldiers: 450, leadership: 61, strength: 72, intelligence: 83, morale: BALANCE.SUMMON_MORALE, uncapturable: true, commander: false,
     })

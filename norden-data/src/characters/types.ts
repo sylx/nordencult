@@ -1,5 +1,6 @@
 /** 騎士データの元データ（characters/characters.json）。サーバー（書き出し）とエディタの両方で使う */
 
+import type { CharacterSpecialty, CharacterTrait, GrowthRate } from '@game/data/character.ts'
 import type { PersonalityTag, VoiceToneId } from '@game/data/characterVoice.ts'
 import type { UnitTypeId } from '@game/data/unitTypes.ts'
 
@@ -94,6 +95,12 @@ export interface SourceCharacter {
   relations?: Relation[]
   /** 勢力の当主 */
   isPatriarch?: boolean
+  /** 成長度 1〜5（省略: 3）。ゲームの画面には出ない */
+  growthRate?: GrowthRate
+  /** 経験では得られない能力（方円・鉄壁はどちらか 1 つ） */
+  traits?: CharacterTrait[]
+  /** 専門（経験では得られない。研究担当官としての研究ポイントがその系統の研究で +20%） */
+  specialty?: CharacterSpecialty
   /** null: 配置しない（ゲームに出てこない） */
   start: CharacterStart | null
 }

@@ -165,3 +165,27 @@ export const SORTIE_SUMMON_SUPPLIES: Readonly<Record<string, number>> = { dragon
 export const SORTIE_REFUND_RATE = 0.5
 /** Gold each soldier setting out on an invasion costs (not used yet) */
 export const SORTIE_GOLD = 0.05
+
+// ── 騎士の成長・状態 (M012; the values to be settled in M012-09) ──
+
+/**
+ * Each 成長度's (1..5) multiplier ×10 of experience: a knight gains merit × this of combat experience, and
+ * DOMESTIC_EXP_PER_MONTH × this a month of domestic experience (about √2 times as much a step)
+ */
+export const GROWTH_RATES: Readonly<Record<1 | 2 | 3 | 4 | 5, number>> = { 1: 5, 2: 7, 3: 10, 4: 14, 5: 20 }
+/** Domestic experience a month as a lord or an officer, × GROWTH_RATES (成長度 3: 50) */
+export const DOMESTIC_EXP_PER_MONTH = 5
+/** Each this much of a branch's experience raises one of its abilities by 1 */
+export const GAIN_STEP = 400
+/** The highest an ability grows to (one of the data's above it stays as it is) */
+export const ABILITY_MAX = 100
+/** A unit type's experience reaching each of these is 兵科 LV 1, 2, 3 */
+export const UNIT_LEVEL_EXP: readonly number[] = [500, 1500, 2500]
+/** What 負傷・病気 multiply the abilities by (both at once: multiplied together) */
+export const CONDITION_RATES: Readonly<Record<'injured' | 'sick', Readonly<Record<'politics' | 'intelligence' | 'leadership' | 'strength' | 'charm', number>>>> = {
+  injured: { politics: 1, intelligence: 0.8, leadership: 0.9, strength: 0.8, charm: 1 },
+  sick: { politics: 0.8, intelligence: 0.8, leadership: 0.8, strength: 0.8, charm: 0.8 },
+}
+/** 鼓舞: a 政治家 of 政治 this or more has it, and a 君主 of INSPIRE_RULER_POLITICS or more */
+export const INSPIRE_POLITICIAN_POLITICS = 80
+export const INSPIRE_RULER_POLITICS = 70

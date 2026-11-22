@@ -40,8 +40,16 @@ const toV2: Migration = (state) => {
   }
 }
 
+/**
+ * 2 → 3 (M012 騎士の成長・状態): the knights' experience and what it raised (CharacterState.growth) and their 負傷・病気
+ * (conditions) are new, both optional: a knight of a save before has gained nothing and is well, which is a
+ * CharacterState without them. Nothing changes; the version tells a game before M012 that it cannot read the save
+ * (it would drop the growth unseen)
+ */
+const toV3: Migration = (state) => ({ ...state })
+
 /** MIGRATIONS[n - 1] takes a state of version n to version n + 1: as many as SAVE_VERSION - 1 */
-export const MIGRATIONS: readonly Migration[] = [toV2]
+export const MIGRATIONS: readonly Migration[] = [toV2, toV3]
 
 /** The state of a save of `version` brought up to the version after the last of `migrations` (SAVE_VERSION) */
 export function migrate(state: Record<string, unknown>, version: number, migrations: readonly Migration[] = MIGRATIONS): Parsed<Record<string, unknown>> {

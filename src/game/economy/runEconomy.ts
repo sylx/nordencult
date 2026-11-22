@@ -12,11 +12,12 @@ import { runResearch } from '../research/runResearch'
 import { CITY_IDS, FACTION_IDS } from '../world'
 import { AFFAIRS_BUDGET_MAX, AFFAIRS_BUDGET_MIN, SALARY } from './balance'
 import { withCityNumbers } from '../chronicle'
+import type { CharacterLookup } from '../growth/abilities'
 import { cityRecord, explainChanges, explainCity } from './cityLog'
 import { affairsGain, cityTechBonus, FUNDED_ROLES, officerTraining, outputOf, populationGrowth, tierOf, type BuildingBonus, type CityOutput, type PopulationGrowth } from './output'
 
-function snapshot(city: CityState, cityId: CityId, tech: BuildingBonus): CitySnapshot {
-  const { tier, market, production } = outputOf(city, cityId, tech)
+function snapshot(characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus): CitySnapshot {
+  const { tier, market, production } = outputOf(characters, city, cityId, tech)
   const { population, storedSupplies, troops, troopMorale, construction } = city
   return { population, tier, market, production, storedSupplies, troops, troopMorale, construction }
 }
@@ -28,7 +29,7 @@ function snapshot(city: CityState, cityId: CityId, tech: BuildingBonus): CitySna
  */
 export function treasuryForecast(state: GameState, factionId: FactionId): FactionEconomy {
   const income = CITY_IDS.filter((id) => state.cityOwners[id] === factionId)
-    .reduce((sum, id) => sum + outputOf(state.cities[id], id, cityTechBonus(state, id)).income, 0)
+    .reduce((sum, id) => sum + outputOf(state, state.cities[id], id, cityTechBonus(state, id)).income, 0)
   // Its knights held prisoner are paid nothing, its mercenaries their fees instead, and its summoned units nothing
   const knights = Object.entries(state.characters).filter(([id, c]) => c.factionId === factionId && !c.prisoner && !hasOwnSoldiers(id)).length
   const before = state.gold[factionId] ?? 0
@@ -42,8 +43,8 @@ export function treasuryForecast(state: GameState, factionId: FactionId): Factio
  * (what is left at most; a role with no budget left does nothing) and rolls again to round what it raises (affairsGain),
  * the 訓練 officers train for nothing
  */
-function runAffairs(city: CityState, cityId: CityId, tech: BuildingBonus, random: () => number) {
-  const output = outputOf(city, cityId, tech)
+function runAffairs(characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus, random: () => number) {
+  const output = outputOf(characters, city, cityId, tech)
   const affairs: Partial<Record<OfficerRole, AffairsResult>> = {}
   const affairsBudget = { ...city.affairsBudget }
   for (const role of FUNDED_ROLES) {
@@ -76,10 +77,10 @@ function completeWork(work: ConstructionWork, buildings: readonly string[]): { b
  * its soldiers trained and recruited, its population grown (its faction's technologies `tech` as the run started)
  */
 function growCity(
-  city: CityState, cityId: CityId, tech: BuildingBonus, random: () => number,
+  characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus, random: () => number,
 ): { city: CityState; events: EconomyEvent[]; affairs: CityEconomy['affairs']; growth: PopulationGrowth; output: CityOutput } {
-  const output = outputOf(city, cityId, tech)
-  const { affairs, affairsBudget } = runAffairs(city, cityId, tech, random)
+  const output = outputOf(characters, city, cityId, tech)
+  const { affairs, affairsBudget } = runAffairs(characters, city, cityId, tech, random)
   const recruits = affairs.recruitment?.gain ?? 0
   const events: EconomyEvent[] = []
   let { storedSupplies, construction, buildings } = city
@@ -101,7 +102,7 @@ function growCity(
   const market = city.market + (affairs.commerce?.gain ?? 0)
   const production = city.production + (affairs.production?.gain ?? 0)
   // People are drawn by the 商業・生産 the officers have just raised and the buildings standing now
-  const growth = populationGrowth({ market, production, buildings, assignments: city.assignments }, tech)
+  const growth = populationGrowth(characters, { market, production, buildings, assignments: city.assignments }, tech)
   const population = city.population + growth.total
   // A 聖地・要塞 does not grow in scale
   if (!output.fixedScale && tierOf(population) > output.tier) events.push({ kind: 'tierUp', tier: tierOf(population) })
@@ -159,7 +160,7 @@ export function runEconomy(state: GameState, turn: number, random: () => number 
   const cities: Record<CityId, CityState> = {}
   const grown: Record<CityId, ReturnType<typeof growCity>> = {}
   for (const id of CITY_IDS) {
-    grown[id] = growCity(state.cities[id], id, cityTechBonus(state, id), random)
+    grown[id] = growCity(state, state.cities[id], id, cityTechBonus(state, id), random)
     cities[id] = grown[id].city
   }
   const officerPoints = Object.fromEntries(CITY_IDS.map((id) => [id, grown[id].affairs.research?.gain ?? 0]))
@@ -173,13 +174,13 @@ export function runEconomy(state: GameState, turn: number, random: () => number 
     const before = state.cities[id]
     const { city, events, affairs, growth, output } = grown[id]
     const tech = cityTechBonus(after, id)
-    const log = explainCity(id, before, city, output, affairs, growth, tech)
-    const changes = explainChanges(id, before, city, output, affairs, growth, tech)
-    reports[id] = { before: snapshot(before, id, output.tech), after: snapshot(city, id, tech), affairs, events, log, changes }
+    const log = explainCity(after, id, before, city, output, affairs, growth, tech)
+    const changes = explainChanges(after, id, before, city, output, affairs, growth, tech)
+    reports[id] = { before: snapshot(state, before, id, output.tech), after: snapshot(after, city, id, tech), affairs, events, log, changes }
     const happened = events.flatMap((event): CityChronicleEvent[] => (
       event.kind === 'buildingCompleted' ? [{ turn, kind: event.kind, buildingId: event.buildingId }]
         : event.kind === 'tierUp' ? [{ turn, kind: event.kind, tier: event.tier }] : []))
-    chronicle = withCityNumbers(chronicle, id, cityRecord(city, id, turn, tech), happened)
+    chronicle = withCityNumbers(chronicle, id, cityRecord(after, city, id, turn, tech), happened)
   }
 
   const report: EconomyReport = { turn, factions, research: research.report, cities: reports }

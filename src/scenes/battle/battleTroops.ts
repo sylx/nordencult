@@ -33,14 +33,15 @@ export interface BattleTroops {
  * indirectly have half of their commander's abilities (unitAbilities) and the commander's face; the garrison nobody leads has no face.
  * A knight's unit carries the knight's name, so the battle screen calls it "<name>隊".
  * A mercenary's or a summoned unit's (hasOwnSoldiers) has its own morale whatever its side's (ownMorale), and is not captured.
- * A summoned unit fights with its own abilities, its template's face and its name (`summons`: GameState.summons).
+ * Every unit fights with its leader's abilities as they are now (abilitiesOf: grown, lowered by 負傷・病気; `game` for
+ * the characters' growth and conditions). A summoned unit fights with its own abilities, its template's face and its name.
  * Units carry their leader's battle style (aggressive / cautious / valiant / pragmatic personality tags), which the CPU thinks with.
  * A knight's own unit casts the spells of what they wear (`spells`: battleSpells; the battle screen casts them for 魔術師 only).
  */
 export function battleTroops(
-  battle: Battle, spells: Readonly<Record<CharacterId, readonly SpellId[]>> = {}, summons: GameState['summons'] = {},
+  battle: Battle, spells: Readonly<Record<CharacterId, readonly SpellId[]>> = {},
+  state: Pick<GameState, 'summons' | 'characters'> = { summons: {}, characters: {} },
 ): BattleTroops {
-  const state = { summons }
   const knights = new Map<UnitStatus, CharacterId | null>()
   const troops: TroopFactory = () => {
     knights.clear()

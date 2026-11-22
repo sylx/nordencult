@@ -143,8 +143,8 @@ function Battlefield({ battle }: { battle: Battle }) {
   const to = battle.cityId
   // What the knights wear cannot change in the progress phase: the spells stay as the battle starts
   const spells = useMemo(() => battleSpells(game, battle), [game, battle])
-  // Nor the summoned units: as the battle starts
-  const troops = useMemo(() => battleTroops(battle, spells, game.summons), [battle, spells, game.summons])
+  // Nor the summoned units and the knights' abilities: as the battle starts
+  const troops = useMemo(() => battleTroops(battle, spells, game), [battle, spells, game])
   const factions = useMemo(() => battleFactions(battle), [battle])
   const barks = useMemo(() => battleBarks(game.summons, battle, troops.knightOf), [game.summons, battle, troops])
   const retreatTo = useMemo(() => battleRetreats(game, battle), [game, battle])

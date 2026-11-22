@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { isSpecialCharacterId, nextCharacterId, SPECIAL_CHARACTER_IDS } from '@game/data/character.ts'
+import {
+  CHARACTER_SPECIALTIES, CHARACTER_SPECIALTY_LABELS, CHARACTER_TRAIT_LABELS, CHARACTER_TRAITS, DEFAULT_GROWTH_RATE, isSpecialCharacterId,
+  nextCharacterId, SPECIAL_CHARACTER_IDS, type CharacterSpecialty, type CharacterTrait, type GrowthRate,
+} from '@game/data/character.ts'
 import type { City } from '@game/data/city.ts'
 import {
   PERSONALITY_AXES, PERSONALITY_LABELS, VOICE_TONE_GROUPS, VOICE_TONE_LABELS, type PersonalityTag,
@@ -290,6 +293,41 @@ export function CharacterEditor() {
               {STAT_KEYS.map(([key, label]) => (
                 <NumberField key={key} label={label} value={character[key]} max={100} onChange={(v) => update({ [key]: v })} />
               ))}
+
+              {!isSpecialCharacterId(character.id) && (
+                <>
+                  <h3 className="form__heading">成長・特殊能力</h3>
+                  <div className="form__grid">
+                    <Field label="成長度（1〜5）">
+                      <select value={character.growthRate ?? ''}
+                        onChange={(e) => update({ growthRate: (Number(e.target.value) || undefined) as GrowthRate | undefined })}>
+                        <option value="">{DEFAULT_GROWTH_RATE}（既定）</option>
+                        {([1, 2, 3, 4, 5] as const).filter((r) => r !== DEFAULT_GROWTH_RATE).map((r) => (
+                          <option key={r} value={r}>{r}{r === 1 ? '（遅い）' : r === 5 ? '（速い）' : ''}</option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="方円・鉄壁">
+                      <select value={character.traits?.[0] ?? ''}
+                        onChange={(e) => update({ traits: e.target.value ? [e.target.value as CharacterTrait] : undefined })}>
+                        <option value="">なし</option>
+                        {CHARACTER_TRAITS.map((t) => <option key={t} value={t}>{CHARACTER_TRAIT_LABELS[t]}</option>)}
+                      </select>
+                    </Field>
+                    <Field label="専門">
+                      <select value={character.specialty ?? ''}
+                        onChange={(e) => update({ specialty: (e.target.value || undefined) as CharacterSpecialty | undefined })}>
+                        <option value="">なし</option>
+                        {CHARACTER_SPECIALTIES.map((s) => <option key={s} value={s}>{CHARACTER_SPECIALTY_LABELS[s]}</option>)}
+                      </select>
+                    </Field>
+                  </div>
+                  <p className="form__note">
+                    成長度は経験での伸びの速さ（ゲームの画面には出ない）。方円は迎撃 +10%、鉄壁は迎撃 +20%（重ならない）。
+                    専門はその系統の研究で、研究担当官としての研究ポイントが +20%。どれも経験では得られない。傭兵は成長しない
+                  </p>
+                </>
+              )}
 
               {isSpecialCharacterId(character.id) && (
                 <>

@@ -7,6 +7,7 @@ import { GameRuleError } from '../errors'
 import { orderOf } from '../queries'
 import type { Battle, CharacterId, FactionId, GameState, RelicItem } from '../types'
 import { equipmentEffects, relicsOf, withRelics } from './box'
+import { abilityOf } from '../growth/abilities'
 
 /**
  * Knights wearing relics (装備): each knight serving a faction, mercenaries and summoned units aside, has EQUIPMENT_SLOTS slots, each
@@ -75,7 +76,7 @@ export function equipProblem(state: GameState, characterId: CharacterId, slot: n
   const magician = CHARACTER_MAP[characterId]?.type === 'magician'
   if (wearer === 'magician' && !magician) return '魔術師だけが装備できます'
   if (wearer === 'nonMagician' && magician) return '魔術師は装備できません'
-  if (minIntelligence !== undefined && (CHARACTER_MAP[characterId]?.intelligence ?? 0) < minIntelligence) return `知力 ${minIntelligence} が必要です`
+  if (minIntelligence !== undefined && abilityOf(state, characterId, 'intelligence') < minIntelligence) return `知力 ${minIntelligence} が必要です`
   const holder = item.equippedBy
   if (holder?.characterId === characterId && holder.slot === slot) return '装備しています'
   const twin = equipmentOf(state, characterId).some((other, s) => s !== slot && other && other.id !== itemId && other.relicId === item.relicId)

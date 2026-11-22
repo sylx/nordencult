@@ -7,6 +7,9 @@ import {
 } from '..'
 import { playing } from '../testing'
 
+/** No growth nor conditions: the characters' abilities are the data's */
+const DATA = { characters: {}, summons: {} }
+
 // The tests' own technologies and buildings, so that they do not follow the game's data
 vi.mock('../../data/techData.json', () => ({
   default: [
@@ -88,7 +91,7 @@ describe('research points', () => {
     let state = assign(playing('carta'), FLUEN, '015', 'research')
     expect(researchOutput(state, 'carta').total).toEqual([0, 0]) // no budget
     state = setAffairsBudget(state, FLUEN, 'research', 500)
-    const power = officerAbility('015', 'research')
+    const power = officerAbility(DATA, '015', 'research')
     expect(researchOutput(state, 'carta').officers).toEqual([
       affairsGain('research', power, BALANCE.AFFAIRS_BUDGET_MIN, 0, () => 1), affairsGain('research', power, BALANCE.AFFAIRS_BUDGET_MAX, 0, () => 0),
     ])

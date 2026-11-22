@@ -55,6 +55,10 @@ const characterDataOf = (c: SourceCharacter, imageInfo: ImageInfo) => ({
   ...(c.mercenaryInfo ? { mercenaryInfo: c.mercenaryInfo } : {}),
   ...(c.relations?.length ? { relations: c.relations } : {}),
   ...(c.isPatriarch ? { isPatriarch: true } : {}),
+  ...(c.growthRate ? { growthRate: c.growthRate } : {}),
+  // 方円と鉄壁は重ならないので、両方あれば鉄壁だけ
+  ...(c.traits?.length ? { traits: c.traits.includes('ironWall') ? ['ironWall'] : c.traits } : {}),
+  ...(c.specialty ? { specialty: c.specialty } : {}),
 })
 
 /** characterData.json・characterStart.json を書く（characters は画像のあるキャラクターを ID 順に） */
