@@ -3,7 +3,8 @@ import type { UnitStatus } from '@norden/battle-runtime'
 import { retreatFailChance } from '../../../norden-battle/battle-runtime/src/retreat'
 import { troopStatus } from '../../../norden-battle/battle-runtime/src/unitStatus'
 import { wipeoutCaptureChance } from '../../../norden-battle/battle-runtime/src/wipeout'
-import { BALANCE, type Battle, type SummonState } from '../../game'
+import { CHARACTER_MAP, type Character } from '../../data/character'
+import { BALANCE, type Battle, type CharacterGrowth, type GameState, type SummonState } from '../../game'
 import { battleTroops, toBattleTallies } from './battleTroops'
 
 // The runtime needs a window: only what battleTroops uses of it
@@ -50,7 +51,7 @@ describe('battleTroops', () => {
       ...battle,
       attacker: { ...battle.attacker, knights: ['015', 'summon-9'], units: [battle.attacker.units[0], { knightId: 'summon-9', unitType: 'dragon', soldiers: 450 }] },
     }
-    const [, status] = battleTroops(withSummon, {}, { summons: { 'summon-9': summon }, characters: {} }).troops({} as never).map((t) => t.status!)
+    const [, status] = battleTroops(withSummon, {}, { summons: { 'summon-9': summon }, characters: {}, rulers: {} }).troops({} as never).map((t) => t.status!)
     expect(status).toMatchObject({
       name: 'イグナーヴ', soldiers: 450, leadership: 61, strength: 72, intelligence: 83, morale: BALANCE.SUMMON_MORALE, uncapturable: true, commander: false,
     })
@@ -95,5 +96,50 @@ describe('toBattleTallies', () => {
       { side: 'attacker', unitIndex: 1, ...counts },
       { side: 'defender', unitIndex: 0, ...counts },
     ])
+  })
+})
+
+describe('what a unit takes from its leader\'s growth (M012)', () => {
+  const [, lv2, lv3] = BALANCE.UNIT_LEVEL_EXP
+  const growing = (combat: CharacterGrowth['combat']): Pick<GameState, 'summons' | 'characters' | 'rulers'> => ({
+    summons: {}, rulers: {}, characters: { '015': { cityId: 'P012', factionId: 'carta', growth: { combat, domestic: 0, gains: {} } } },
+  })
+  const troopsOf = (b: Battle, state: Pick<GameState, 'summons' | 'characters' | 'rulers'>) => battleTroops(b, {}, state).troops({} as never)
+
+  it('gives a unit its leader\'s 兵科 LV as attack and defense, a unit led indirectly the commander\'s in its type', () => {
+    const withIndirect: Battle = { ...battle, attacker: { ...battle.attacker, units: [...battle.attacker.units, { knightId: null, unitType: 'infantry', soldiers: 100 }] } }
+    const [cavalry, , infantry] = troopsOf(withIndirect, growing({ cavalry: lv2, infantry: lv3 }))
+    expect(cavalry.status).toMatchObject({ attackBonus: BALANCE.UNIT_LEVEL_BONUS.cavalry[1].attack })
+    expect(cavalry.status!.defenseBonus).toBeUndefined()
+    expect(infantry.status).toMatchObject({ attackBonus: 0.1, defenseBonus: 0.1 })
+    // Nothing without levels
+    expect(troopsOf(battle, growing({}))[0].status!.attackBonus).toBeUndefined()
+  })
+
+  it('draws a 魔術師 unit of 魔術師 LV3 as 上級魔術師, fighting as 魔術師', () => {
+    const mages: Battle = { ...battle, attacker: { ...battle.attacker, units: [{ knightId: '015', unitType: 'mage', soldiers: 300 }] } }
+    expect(troopsOf(mages, growing({ mage: lv3 }))[0]).toMatchObject({ type: 'mage', look: 'wizard' })
+    expect(troopsOf(mages, growing({ mage: lv2 }))[0].look).toBeUndefined()
+  })
+
+  it('gives a knight\'s own unit their 鼓舞 and 方円・鉄壁, not a unit they lead indirectly', () => {
+    const marcus: Battle = {
+      ...battle,
+      attacker: { ...battle.attacker, commander: '029', knights: ['029'], units: [{ knightId: '029', unitType: 'infantry', soldiers: 300 }, { knightId: null, unitType: 'infantry', soldiers: 100 }] },
+    }
+    const state = { summons: {}, rulers: { carta: '029' }, characters: { '029': { cityId: 'P012', factionId: 'carta' } } }
+    const map = CHARACTER_MAP as Record<string, Character>
+    const original = map['029']
+    map['029'] = { ...original, traits: ['ironWall'] }
+    try {
+      const [own, indirect] = troopsOf(marcus, state)
+      expect(own.status).toMatchObject({ skills: ['inspire'], guardBonus: BALANCE.TRAIT_GUARD_BONUS.ironWall })
+      expect(indirect.status).toMatchObject({ skills: [] })
+      expect(indirect.status!.guardBonus).toBeUndefined()
+    } finally {
+      map['029'] = original
+    }
+    // Nobody has 鼓舞 who does not meet its condition
+    expect(troopsOf(battle, growing({}))[0].status!.skills).toEqual([])
   })
 })

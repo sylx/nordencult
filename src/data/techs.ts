@@ -35,6 +35,14 @@ export interface Tech {
 
 export const TECH_LIST: readonly Tech[] = techData as Tech[]
 
+/**
+ * A technology's 系統 for a knight's 専門 (CharacterSpecialty): its branch (物理文明・魔法文明), or 兵法 for one with none
+ * (兵法 and what follows from it: techs.test.ts checks there is no other)
+ */
+export type TechLineage = TechBranch | 'tactics'
+
+export const techLineage = (techId: string): TechLineage => TECH_MAP[techId]?.branch ?? 'tactics'
+
 export const TECH_MAP: Readonly<Record<string, Tech>> = Object.fromEntries(TECH_LIST.map((t) => [t.id, t]))
 
 /** The technologies needing a technology directly, in data order */

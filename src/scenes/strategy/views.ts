@@ -24,10 +24,10 @@ import { mercenaryProfile, UNIT_IMAGES } from './mercenaryProfile'
 import { UNIT_TYPE_MAP, UNIT_TYPES } from '../../data/unitTypes'
 import {
   ABILITY_KEYS, ABILITY_LABELS, abilitiesOf, CHARACTER_SKILL_LABELS, CONDITION_LABELS, assignmentLabel, assignmentOf, characterOf, isSummon, ownMorale, summonProblem, summonStrength, awayReason, BALANCE, buildingLocked, charactersIn, citiesOf, cityOutput, cityRecords, commandRank, constructionProblem, constructionTurns, dateOf, defaultUnitType,
-  availableTechs, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
+  availableTechs, isSpecialist, researchingIn, dismissProblem, engagementOf, equipmentChangeProblem, equipmentOf, equippableKnights, equipProblem, unequipProblem, FUNDED_ROLES, governorOf, hiredMercenaries, hireOfferProblem, isMercenary, mercenaryMarket, officerTraining, producibleRelics, productionProblem, relicItemInfo, relicsOf, relicWorks, repairableRelics, repairProblem,
   researchOf, researchOutput, researchProblem, researchTurns, techStatus,
   isRuler, MAX_MORALE, moveOrderOf, movementOf, orderOf, ownerOf, persuasionOf, prisonerActionOf, prisonerMovementOf, prisonerOrderOf, prisonersIn, seasonOf, tierOf, transportKnightProblem, transportOrderOf, treasuryForecast,
-  turnsToNextTier, unitAbilities, unitTypesOf, viewFaction, type CityConstruction, type CityLogStat,
+  turnsToNextTier, unitAbilities, unitBattleBonus, unitTypesOf, viewFaction, type CityConstruction, type CityLogStat,
   type AbilityKey, type BattleReport, type CharacterSkill, type CityChangeStat, type GameEvent, type GameState, type RelicItem, type RelicWork, type Season,
 } from '../../game'
 
@@ -130,15 +130,24 @@ export function techView(game: GameState, factionId: string, id: string): TechVi
 /** The technology screen's technologies for the faction, in data order */
 export const techsView = (game: GameState, factionId: string): TechView[] => TECH_LIST.map((t) => techView(game, factionId, t.id))
 
-/** How the faction's research points a turn are made up, e.g. 施設 +17.5（物理文明 5・魔法文明 10、研究中の系統 +50%） */
+/**
+ * How the faction's research points a turn are made up, e.g. 施設 +17.5（物理文明 5・魔法文明 10、研究中の系統 +50%）,
+ * 研究担当官 +3〜5（専門 +20%: クラリス・マーレ）
+ */
 export function researchPointDetails(game: GameState, factionId: string): string[] {
   const forecast = researchOutput(game, factionId)
   const { physical, arcane } = forecast.branches
   const branch = researchOf(game, factionId).current ? TECH_MAP[researchOf(game, factionId).current!]?.branch : undefined
   const bonus = branch ? `、研究中の${TECH_BRANCH_LABELS[branch]}の施設 +${BALANCE.RESEARCH_BRANCH_BONUS * 100}%` : ''
+  // The 研究担当官 whose 専門 is the 系統 researched
+  const specialists = citiesOf(game, factionId).flatMap((cityId) =>
+    (game.cities[cityId].assignments.officers.research ?? []).filter((id) => isSpecialist(id, 'research', researchingIn(game, cityId))))
+  const specialty = specialists.length > 0
+    ? `（専門 +${BALANCE.SPECIALTY_RESEARCH_BONUS * 100}%: ${specialists.map((id) => CHARACTER_MAP[id]?.name ?? id).join('・')}）`
+    : ''
   return [
     `施設 +${Math.round(forecast.buildings * 10) / 10}（物理文明 ${physical}・魔法文明 ${arcane}${bonus}）`,
-    `研究担当官 ${range(forecast.officers)}`,
+    `研究担当官 ${range(forecast.officers)}${specialty}`,
   ]
 }
 
@@ -885,10 +894,12 @@ export const UNIT_TYPE_VIEWS: readonly UnitTypeView[] = UNIT_TYPES.map((type) =>
 
 /**
  * Basic attack and defense of a unit of an invasion from `from` (norden-battle's rules): its soldiers and unit type,
- * the city's morale (a mercenary's unit: theirs), and its knight's 統率・武力 (知力 for mages), or half of the commander's for an indirect unit
+ * the city's morale (a mercenary's unit: theirs), and its knight's 統率・武力 (知力 for mages), or half of the commander's for an indirect unit,
+ * with the leader's 兵科 LV (unitBattleBonus)
  */
 export function unitPower(game: GameState, from: string, unit: InvasionAssignment, commander: string) {
   const leader = unitAbilities(game, unit.knightId, commander)
+  const bonus = unitBattleBonus(game, unit.knightId, commander, unit.unitType)
   const type = unit.unitType as UnitType
   const power = {
     type,
@@ -896,6 +907,8 @@ export function unitPower(game: GameState, from: string, unit: InvasionAssignmen
     morale: (unit.knightId !== null ? ownMorale(unit.knightId) : undefined) ?? game.cities[from]?.troopMorale ?? 0,
     leadership: leader?.leadership ?? 0,
     strength: leader ? mightFor(type, leader) : 0,
+    attackBonus: bonus.attackBonus,
+    defenseBonus: bonus.defenseBonus,
   }
   return { attack: basicAttack(power), defense: basicDefense(power) }
 }

@@ -24,6 +24,8 @@ export interface UnitData {
   row: number;
   type: UnitType;
   team: TeamId;
+  /** 絵だけを別の兵種のものにする（兵種の決まりは type のまま。ゲームの魔術師 LV3 の上級魔術師など）。省略: type の絵 */
+  look?: UnitType;
 }
 
 /**

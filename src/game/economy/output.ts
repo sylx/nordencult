@@ -1,12 +1,12 @@
 import { BUILDING_MAP, type BuildingEffect, type BuildingEffectKind, type CityTier } from '../../data/buildings'
-import { abilitiesOf, type CharacterLookup } from '../growth/abilities'
+import { abilitiesOf, specialtyOf, type CharacterLookup } from '../growth/abilities'
 import { CITY_MAP } from '../../data/city'
-import { TECH_MAP } from '../../data/techs'
+import { TECH_MAP, techLineage, type TechLineage } from '../../data/techs'
 import type { CharacterId, CityAssignments, CityId, CityState, FundedRole, GameState, OfficerRole } from '../types'
 import {
   ABILITY_BASE, AFFAIRS_BUDGET_MAX, AFFAIRS_BUDGET_MIN, CITY_POPULATION_TIER_2, CITY_POPULATION_TIER_3, FIXED_SLOTS, GOLD_PER_MARKET, GOVERNOR_MAX_BONUS,
   GROWTH_COEF_COMMERCE, GROWTH_COEF_PRODUCTION, GROWTH_COEF_RESEARCH, GROWTH_COEF_TRAINING, NATURAL_TRAINING, POP_GROWTH_COEF_MARKET, POP_GROWTH_COEF_PRODUCTION,
-  POP_GROWTH_FACILITY_BASE, POP_GROWTH_GOVERNOR_DIVISOR, RECRUIT_MORALE, RECRUIT_PER_PRODUCTION, TIER_SLOTS,
+  POP_GROWTH_FACILITY_BASE, POP_GROWTH_GOVERNOR_DIVISOR, RECRUIT_MORALE, RECRUIT_PER_PRODUCTION, SPECIALTY_RESEARCH_BONUS, TIER_SLOTS,
 } from './balance'
 
 /** What a city puts out in a turn, shared by the economy run and the screens' forecasts */
@@ -98,16 +98,32 @@ export function turnsToNextTier(population: number, growth: number): number | nu
   return Math.ceil((next - population) / growth)
 }
 
-/** A knight's weighted ability for a role, e.g. (政治×2 + 知力) / 3 for 商業 */
-export function officerAbility(characters: CharacterLookup, characterId: CharacterId, role: OfficerRole): number {
+/**
+ * A knight's weighted ability for a role, e.g. (政治×2 + 知力) / 3 for 商業. A 研究担当官 whose 専門 is the 系統 of what
+ * their faction researches (`researching`) has it SPECIALTY_RESEARCH_BONUS higher: their share of the research points is
+ * (points go with the power)
+ */
+export function officerAbility(characters: CharacterLookup, characterId: CharacterId, role: OfficerRole, researching: TechLineage | null = null): number {
   const character = abilitiesOf(characters, characterId)
   if (!character) return 0
   const weights = Object.entries(OFFICER_WEIGHTS[role]) as [Ability, number][]
-  return weights.reduce((sum, [ability, weight]) => sum + character[ability] * weight, 0) / weights.reduce((sum, [, weight]) => sum + weight, 0)
+  const ability = weights.reduce((sum, [a, weight]) => sum + character[a] * weight, 0) / weights.reduce((sum, [, weight]) => sum + weight, 0)
+  return isSpecialist(characterId, role, researching) ? ability * (1 + SPECIALTY_RESEARCH_BONUS) : ability
 }
 
-export function officerPower(characters: CharacterLookup, officers: CityAssignments['officers']): OfficerPower {
-  const power = (role: OfficerRole) => (officers[role] ?? []).reduce((sum, id) => sum + officerAbility(characters, id, role), 0)
+/** A 研究担当官 whose 専門 is the 系統 researched */
+export const isSpecialist = (characterId: CharacterId, role: OfficerRole, researching: TechLineage | null): boolean =>
+  role === 'research' && researching !== null && specialtyOf(characterId) === researching
+
+/** The 系統 of the technology the city's faction researches (null: none, or a neutral city) */
+export function researchingIn(state: Pick<GameState, 'cityOwners' | 'research'>, cityId: CityId): TechLineage | null {
+  const owner = state.cityOwners[cityId]
+  const current = owner ? state.research[owner]?.current : null
+  return current ? techLineage(current) : null
+}
+
+export function officerPower(characters: CharacterLookup, officers: CityAssignments['officers'], researching: TechLineage | null = null): OfficerPower {
+  const power = (role: OfficerRole) => (officers[role] ?? []).reduce((sum, id) => sum + officerAbility(characters, id, role, researching), 0)
   return {
     commerce: power('commerce'), production: power('production'), training: power('training'), recruitment: power('recruitment'),
     research: power('research'),
@@ -213,18 +229,20 @@ export interface CityOutput {
 
 /** What a city in the state puts out (the economy run applies it at the start of the next turn) */
 export function cityOutput(state: GameState, cityId: CityId): CityOutput {
-  return outputOf(state, state.cities[cityId], cityId, cityTechBonus(state, cityId))
+  return outputOf(state, state.cities[cityId], cityId, cityTechBonus(state, cityId), researchingIn(state, cityId))
 }
 
 /**
- * What a city puts out, its faction having researched technologies of these bonuses (`tech`); `characters` for the
- * abilities of its lord and officers (abilitiesOf)
+ * What a city puts out, its faction having researched technologies of these bonuses (`tech`) and researching one of
+ * `researching` (for the 研究担当官's 専門); `characters` for the abilities of its lord and officers (abilitiesOf)
  */
-export function outputOf(characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus = NO_BONUS): CityOutput {
+export function outputOf(
+  characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus = NO_BONUS, researching: TechLineage | null = null,
+): CityOutput {
   const { market: baseMarket, production: baseProduction } = city
   const tier = tierOf(city.population)
   const governor = governorBonus(characters, city.assignments.governor)
-  const officers = officerPower(characters, city.assignments.officers)
+  const officers = officerPower(characters, city.assignments.officers, researching)
   const buildings = buildingBonus(city.buildings)
   const market = Math.round(baseMarket * (1 + governor.market + buildings.marketPct + tech.marketPct))
   const production = Math.round(baseProduction * (1 + governor.production + buildings.productionPct + tech.productionPct))

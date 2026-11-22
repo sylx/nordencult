@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyMorale, moraleChange } from './morale';
 import { typeTraits, type UnitStatus } from './unitStatus';
-import { calcDamage, COUNTER_HIT, damageFactors, FIXED_ATTACK_SOLDIERS, type Fighter } from './damage';
+import { basicAttack, basicDefense, calcCounter, calcDamage, COUNTER_HIT, counterRate, damageFactors, FIXED_ATTACK_SOLDIERS, STANDARD_UNIT, type Fighter } from './damage';
 import type { UnitType } from '@norden/map-runtime/core/units';
 
 const fighter = (type: UnitType, soldiers: number): Fighter => ({
@@ -29,6 +29,46 @@ describe('攻撃力が残りの兵数に依存しない兵種', () => {
   it('ほかの兵種は兵数が多いほどダメージが大きい', () => {
     const def = fighter('infantry', 1000);
     expect(calcDamage(fighter('infantry', 300), def, COUNTER_HIT, 0)).toBeLessThan(calcDamage(fighter('infantry', 900), def, COUNTER_HIT, 0));
+  });
+});
+
+describe('兵科の熟練（攻撃力・防御力の割合）', () => {
+  const base = (att: Fighter, def: Fighter) => damageFactors(att, def, COUNTER_HIT).base;
+  it('与える基本ダメージに 1 + 攻撃力の割合を掛け、受ける基本ダメージを 1 + 防御力の割合で割る', () => {
+    const att = fighter('cavalry', 500);
+    const def = fighter('infantry', 500);
+    expect(base({ ...att, attackBonus: 0.2 }, def)).toBeCloseTo(base(att, def) * 1.2);
+    expect(base(att, { ...def, defenseBonus: 0.1 })).toBeCloseTo(base(att, def) / 1.1);
+    // 攻撃する側の防御力・攻撃される側の攻撃力は効かない
+    expect(base({ ...att, defenseBonus: 0.5 }, { ...def, attackBonus: 0.5 })).toBeCloseTo(base(att, def));
+  });
+
+  it('反撃にも効く（反撃する側の攻撃力・反撃を受ける側の防御力）', () => {
+    const att = fighter('cavalry', 500);
+    const def = fighter('infantry', 800);
+    expect(calcCounter(att, { ...def, attackBonus: 0.1 }, 0)).toBeGreaterThan(calcCounter(att, def, 0));
+    expect(calcCounter({ ...att, defenseBonus: 0.1 }, def, 0)).toBeLessThan(calcCounter(att, def, 0));
+  });
+
+  it('基本攻撃力・基本防御力に出る', () => {
+    expect(basicAttack({ ...STANDARD_UNIT, attackBonus: 0.1 })).toBe(Math.round(basicAttack(STANDARD_UNIT) * 1.1));
+    expect(basicDefense({ ...STANDARD_UNIT, defenseBonus: 0.1 })).toBe(110);
+  });
+});
+
+describe('近接の迎撃の構えの割増（方円・鉄壁）', () => {
+  const att = fighter('cavalry', 500);
+  const def = { ...fighter('infantry', 800), guarding: true };
+  it('構えの間、受けるダメージをさらに 1 + 割増で割り、反撃に 1 + 割増を掛ける', () => {
+    const plain = damageFactors(att, def, COUNTER_HIT).intercept;
+    expect(damageFactors(att, { ...def, guardBonus: 0.2 }, COUNTER_HIT).intercept).toBeCloseTo(plain / 1.2);
+    expect(counterRate({ ...def, guardBonus: 0.1 })).toBeCloseTo(counterRate(def) * 1.1);
+  });
+
+  it('構えていなければ効かない', () => {
+    const idle = { ...def, guarding: false };
+    expect(damageFactors(att, { ...idle, guardBonus: 0.2 }, COUNTER_HIT).intercept).toBe(1);
+    expect(counterRate({ ...idle, guardBonus: 0.2 })).toBe(counterRate(idle));
   });
 });
 

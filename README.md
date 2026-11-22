@@ -307,6 +307,8 @@ BGM の音量を 0 にすると、シンセの処理を AudioContext ごと止�
 - 戦闘の後（`resolveBattle` の最後）: battle-runtime が数えた部隊ごとの攻撃・被攻撃・殲滅（`BattleOutcome.tallies` → `BattleTally`）から勲功を出し（騎士のいない部隊の半分は軍団長に）、勲功 × 成長度の倍率を、その兵科の戦闘の経験値にします。殲滅された部隊の騎士は確率で負傷します。結果は `BattleReport.merits`、記録は `BattleRecordUnit.merit`・`BattleRecord.meritRanks`
 - 経済の処理の最後（`runGrowth`）: 治る月が来た負傷・病気を外し、領主・担当官に内政の経験値を配ります。プレイヤーの勢力には `KnightGrew`・`KnightRecovered` で知らせます
 - 傭兵と召喚ユニットは経験値を得ません（傭兵も負傷はします）。CPU の勢力の騎士も同じ決まりで伸びます
+- 戦闘へ（`unitBattleBonus`）: 兵科 LV の攻撃力・防御力、方円・鉄壁（近接の迎撃の構えの効果）、鼓舞を部隊に渡します（battle-runtime の `TroopInit.attackBonus`・`defenseBonus`・`guardBonus`・`skills`）。魔術師 LV3 の騎士の魔術師の部隊は上級魔術師の絵（`Troop.look`。兵種は魔術師のまま）
+- 専門: 研究担当官の研究ポイントが、その系統（`techLineage`。系統の無い技術は兵法）を研究している間 +20%（`officerAbility`）
 - 成長の値（勲功の配点・成長度の倍率・しきい値）は `balance.ts` にあり、M012-09 でシミュレーションの数字から決めました（バランス調整で見直す）。デバッグコンソールの `knight growth`・`knight exp`・`knight injure`・`knight sicken`・`knight heal`・`merit last` で見て変えられます
 
 ## セーブとロード

@@ -203,3 +203,21 @@ export const INJURY_CHANCE = 0.33
 export const INJURY_MONTHS = 3
 /** 病気: the months it takes to heal */
 export const SICKNESS_MONTHS = 3
+/**
+ * 兵科 LV 1..3 (index 0..2): the attack and defense a knight's unit of that type gains (0.05 = +5%). 歩兵 gains defense
+ * first; the others attack only
+ */
+export const UNIT_LEVEL_BONUS: Readonly<Record<'cavalry' | 'infantry' | 'archer' | 'rifleman' | 'artillery' | 'mage', readonly { attack: number; defense: number }[]>> = {
+  cavalry: [{ attack: 0.05, defense: 0 }, { attack: 0.1, defense: 0 }, { attack: 0.2, defense: 0 }],
+  infantry: [{ attack: 0, defense: 0.05 }, { attack: 0.05, defense: 0.05 }, { attack: 0.1, defense: 0.1 }],
+  archer: [{ attack: 0.05, defense: 0 }, { attack: 0.1, defense: 0 }, { attack: 0.2, defense: 0 }],
+  rifleman: [{ attack: 0.05, defense: 0 }, { attack: 0.1, defense: 0 }, { attack: 0.2, defense: 0 }],
+  artillery: [{ attack: 0.05, defense: 0 }, { attack: 0.1, defense: 0 }, { attack: 0.2, defense: 0 }],
+  mage: [{ attack: 0.05, defense: 0 }, { attack: 0.1, defense: 0 }, { attack: 0.2, defense: 0 }],
+}
+/** 方円・鉄壁: how much stronger the melee intercept stance (迎撃の構え) of the knight's unit is (0.1 = +10%) */
+export const TRAIT_GUARD_BONUS: Readonly<Record<'formation' | 'ironWall', number>> = { formation: 0.1, ironWall: 0.2 }
+/** The 兵科 LV of 魔術師 at which the unit is drawn as 上級魔術師 (the picture only) */
+export const WIZARD_LOOK_LEVEL = 3
+/** 専門: a 研究担当官's own research points are worth this much more while their faction researches a technology of their 系統 */
+export const SPECIALTY_RESEARCH_BONUS = 0.2

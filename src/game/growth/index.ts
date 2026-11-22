@@ -5,6 +5,7 @@ export {
   GROWTH_UNIT_TYPES, growthUnitLevel, grownAbilities, hasSkill, isGrowthUnitType, MARTIAL_UNIT_TYPES, MAX_UNIT_LEVEL, skillsOf, specialtyOf, unitLevelOfExp,
   type Abilities, type CharacterLookup, type CharacterSkill,
 } from './abilities'
+export { unitBattleBonus, type UnitBattleBonus } from './battleBonus'
 export { growFromBattle } from './battleGrowth'
 export { afflict, CONDITION_LABELS, conditionMonths, dueToHeal, heal, type ConditionKind } from './conditions'
 export { addExperience, grows, growthMultiplier, hasGrown, NO_GROWTH, type ExperienceGain, type GrowthResult } from './experience'

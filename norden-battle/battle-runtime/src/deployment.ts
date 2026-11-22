@@ -31,6 +31,8 @@ export interface Troop {
   id: string;
   side: DeploySide;
   type: UnitType;
+  /** 絵だけを別の兵種のものにする（UnitData.look）。省略: type の絵 */
+  look?: UnitType;
   /** 戦闘中の状態（配備するとそのユニットの状態になる） */
   status: UnitStatus;
 }
@@ -288,7 +290,7 @@ export class Deployment {
       this.units.delete(troop);
     }
     if (!o) return;
-    this.map.setUnit({ col: o.col, row: o.row, type: troop.type, team: SIDE_TEAM[troop.side] });
+    this.map.setUnit({ col: o.col, row: o.row, type: troop.type, team: SIDE_TEAM[troop.side], ...(troop.look && { look: troop.look }) });
     // マップは写しを持つので、置いたものを引き直す
     const unit = this.map.unitAt(o.col, o.row)!;
     this.units.set(troop, unit);

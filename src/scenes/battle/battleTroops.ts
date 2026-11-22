@@ -3,7 +3,7 @@ import { SIDE_TEAM } from '@norden/battle-runtime/rules'
 import type { UnitType } from '@norden/map-runtime/core/units'
 import type { Character } from '../../data/character'
 import { characterSheet } from '../../data/characterSheets'
-import { characterOf, hasOwnSoldiers, ownMorale, unitAbilities, type Battle, type BattleSide, type BattleTally, type CharacterId, type GameState } from '../../game'
+import { characterOf, hasOwnSoldiers, ownMorale, unitAbilities, unitBattleBonus, type Battle, type BattleSide, type BattleTally, type CharacterId, type GameState } from '../../game'
 
 /** Abilities of the leader of units nobody leads (the garrison of a city without knights). Provisional */
 const GARRISON_LEADER = { leadership: 40, strength: 40, intelligence: 40 }
@@ -38,10 +38,12 @@ export interface BattleTroops {
  * the characters' growth and conditions). A summoned unit fights with its own abilities, its template's face and its name.
  * Units carry their leader's battle style (aggressive / cautious / valiant / pragmatic personality tags), which the CPU thinks with.
  * A knight's own unit casts the spells of what they wear (`spells`: battleSpells; the battle screen casts them for 魔術師 only).
+ * Each unit takes its leader's 兵科 LV (attack and defense), and a knight's own unit their 方円・鉄壁 and 鼓舞
+ * (unitBattleBonus); a 魔術師 unit of 魔術師 LV3 is drawn as 上級魔術師, fighting as 魔術師.
  */
 export function battleTroops(
   battle: Battle, spells: Readonly<Record<CharacterId, readonly SpellId[]>> = {},
-  state: Pick<GameState, 'summons' | 'characters'> = { summons: {}, characters: {} },
+  state: Pick<GameState, 'summons' | 'characters' | 'rulers'> = { summons: {}, characters: {}, rulers: {} },
 ): BattleTroops {
   const knights = new Map<UnitStatus, CharacterId | null>()
   const troops: TroopFactory = () => {
@@ -53,6 +55,7 @@ export function battleTroops(
         const leader = characterOf(state, unit.knightId ?? army.commander ?? '')
         const abilities = unitAbilities(state, unit.knightId, army.commander)
         const own = unit.knightId !== null && hasOwnSoldiers(unit.knightId)
+        const { attackBonus, defenseBonus, guardBonus, skills, look } = unitBattleBonus(state, unit.knightId, army.commander, unit.unitType)
         const status = troopStatus(unit.unitType as UnitType, {
           soldiers: unit.soldiers,
           morale: own ? ownMorale(unit.knightId!)! : army.morale,
@@ -64,9 +67,10 @@ export function battleTroops(
           // Only a knight's own unit is called by the knight's name; the others keep "<faction> <unit type>"
           ...(unit.knightId && leader ? { name: leader.name } : {}),
           commander: unit.knightId !== null && unit.knightId === army.commander,
+          attackBonus, defenseBonus, guardBonus, skills,
         })
         knights.set(status, unit.knightId)
-        return { id: unit.knightId ?? `${side}-indirect-${++indirect}`, side, type: unit.unitType as UnitType, status }
+        return { id: unit.knightId ?? `${side}-indirect-${++indirect}`, side, type: unit.unitType as UnitType, ...(look && { look }), status }
       })
     })
   }

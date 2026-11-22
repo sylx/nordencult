@@ -1,4 +1,5 @@
 import { BUILDING_MAP } from '../../data/buildings'
+import type { TechLineage } from '../../data/techs'
 import { hasOwnSoldiers, MAX_MORALE, mixMorale } from '../army'
 import { mercenaryFees } from '../mercenaries/mercenaries'
 import { runMercenaries } from '../mercenaries/runMercenaries'
@@ -15,7 +16,7 @@ import { withCityNumbers } from '../chronicle'
 import type { CharacterLookup } from '../growth/abilities'
 import { runGrowth } from '../growth/runGrowth'
 import { cityRecord, explainChanges, explainCity } from './cityLog'
-import { affairsGain, cityTechBonus, FUNDED_ROLES, officerTraining, outputOf, populationGrowth, tierOf, type BuildingBonus, type CityOutput, type PopulationGrowth } from './output'
+import { affairsGain, cityTechBonus, FUNDED_ROLES, officerTraining, outputOf, populationGrowth, researchingIn, tierOf, type BuildingBonus, type CityOutput, type PopulationGrowth } from './output'
 
 function snapshot(characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus): CitySnapshot {
   const { tier, market, production } = outputOf(characters, city, cityId, tech)
@@ -44,8 +45,8 @@ export function treasuryForecast(state: GameState, factionId: FactionId): Factio
  * (what is left at most; a role with no budget left does nothing) and rolls again to round what it raises (affairsGain),
  * the 訓練 officers train for nothing
  */
-function runAffairs(characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus, random: () => number) {
-  const output = outputOf(characters, city, cityId, tech)
+function runAffairs(characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus, researching: TechLineage | null, random: () => number) {
+  const output = outputOf(characters, city, cityId, tech, researching)
   const affairs: Partial<Record<OfficerRole, AffairsResult>> = {}
   const affairsBudget = { ...city.affairsBudget }
   for (const role of FUNDED_ROLES) {
@@ -78,10 +79,10 @@ function completeWork(work: ConstructionWork, buildings: readonly string[]): { b
  * its soldiers trained and recruited, its population grown (its faction's technologies `tech` as the run started)
  */
 function growCity(
-  characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus, random: () => number,
+  characters: CharacterLookup, city: CityState, cityId: CityId, tech: BuildingBonus, researching: TechLineage | null, random: () => number,
 ): { city: CityState; events: EconomyEvent[]; affairs: CityEconomy['affairs']; growth: PopulationGrowth; output: CityOutput } {
-  const output = outputOf(characters, city, cityId, tech)
-  const { affairs, affairsBudget } = runAffairs(characters, city, cityId, tech, random)
+  const output = outputOf(characters, city, cityId, tech, researching)
+  const { affairs, affairsBudget } = runAffairs(characters, city, cityId, tech, researching, random)
   const recruits = affairs.recruitment?.gain ?? 0
   const events: EconomyEvent[] = []
   let { storedSupplies, construction, buildings } = city
@@ -162,7 +163,7 @@ export function runEconomy(state: GameState, turn: number, random: () => number 
   const cities: Record<CityId, CityState> = {}
   const grown: Record<CityId, ReturnType<typeof growCity>> = {}
   for (const id of CITY_IDS) {
-    grown[id] = growCity(state, state.cities[id], id, cityTechBonus(state, id), random)
+    grown[id] = growCity(state, state.cities[id], id, cityTechBonus(state, id), researchingIn(state, id), random)
     cities[id] = grown[id].city
   }
   const officerPoints = Object.fromEntries(CITY_IDS.map((id) => [id, grown[id].affairs.research?.gain ?? 0]))

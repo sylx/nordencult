@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { BUILDING_LIST, describeEffect } from './buildings'
 import techSprite from './techSprite.json'
-import { techDataProblems, techDepths, TECH_LIST, TECH_MAP, type Tech } from './techs'
+import { techDataProblems, techDepths, techLineage, TECH_LIST, TECH_MAP, type Tech } from './techs'
 
 const tech = (id: string, requires: string[], change: Partial<Tech> = {}): Tech => ({ id, name: id, description: '', branch: 'physical', cost: 1, requires, effects: [], ...change })
 
 describe('the technologies\' data', () => {
+  it('has the technologies without a branch as the tree of 兵法 alone (the 系統 of 専門: techLineage)', () => {
+    for (const t of TECH_LIST.filter((x) => !x.branch)) {
+      expect(t.requires.every((id) => !TECH_MAP[id].branch), `${t.id} は兵法の木の技術だけを前提にする`).toBe(true)
+      expect(techLineage(t.id)).toBe('tactics')
+    }
+    expect(TECH_LIST.filter((x) => !x.branch && x.requires.length === 0).map((x) => x.id)).toEqual(['tactics'])
+    expect(techLineage('physical_civ')).toBe('physical')
+  })
+
   it('has its roots side by side, and every technology required is one, without cycles', () => {
     expect(TECH_LIST.filter((t) => t.requires.length === 0).map((t) => t.id)).toEqual(['physical_civ', 'tactics', 'arcane_civ'])
     expect(techDataProblems()).toEqual([])

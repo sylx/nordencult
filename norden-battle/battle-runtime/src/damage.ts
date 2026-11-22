@@ -10,7 +10,9 @@
  *   武力     = 武力 × STRENGTH_ATTACK − 相手の武力 × STRENGTH_GUARD（兵数に関わらず一定のダメージ・軽減。魔術師は武力の代わりに知力）
  *   士気     = 1 + (士気 − 50) × MORALE_RATE（50 より高ければ増え、低ければ減る）
  *
- *   基本ダメージ = (兵の攻め × 攻撃の倍率 ÷ 相手の兵の守り + 武力) × 士気（0 未満は 0）
+ *   熟練     = (1 + 攻撃力の割合) ÷ (1 + 相手の防御力の割合)（指揮官の兵科の熟練。UnitStatus.attackBonus・defenseBonus）
+ *
+ *   基本ダメージ = (兵の攻め × 攻撃の倍率 ÷ 相手の兵の守り + 武力) × 士気 × 熟練（0 未満は 0）
  *   攻撃の倍率は攻撃の定義（attacks.ts の power。範囲の巻き添えは splashPower）
  *
  * 戦う状況の倍率:
@@ -20,7 +22,7 @@
  *   高所     = 弓兵・砲兵が相手より高い HEX にいれば 1 + 標高レベルの差 × HIGH_GROUND_RATE
  *   ランダム = 1 + roll × RANDOM_SPREAD（roll は −1〜1）
  *
- *   迎撃     = 相手が迎撃の構えの近接ユニットなら INTERCEPT_GUARD
+ *   迎撃     = 相手が迎撃の構えの近接ユニットなら INTERCEPT_GUARD ÷ (1 + 相手の構えの割増。方円・鉄壁: UnitStatus.guardBonus)
  *   一斉攻撃 = 一斉攻撃なら VOLLEY_RATE[加わる味方の数]（多いほど 1 隊あたりの増え方も大きくなる）
  *   魔法相性 = 魔法なら MAGIC_TAKEN[相手の兵種]（ゴーレムは弱く、ドラゴンは強い。無ければ 1）
  *   間接     = 間接攻撃（反撃の無い攻撃か、距離 2 以上から）なら INDIRECT_TAKEN[相手の兵種]（ライフル兵・砲兵は強い。無ければ 1）
@@ -34,7 +36,7 @@
  * 反撃は通常攻撃として計算するので魔法ではない（COUNTER_HIT）。
  *
  * 反撃は、攻撃された側が攻撃した側へ通常攻撃をしたときのダメージ × COUNTER_RATE
- * （攻撃された側が迎撃の構えの近接ユニットなら、さらに × INTERCEPT_COUNTER）。
+ * （攻撃された側が迎撃の構えの近接ユニットなら、さらに × INTERCEPT_COUNTER × (1 + 構えの割増)）。
  */
 import type { UnitType } from '@norden/map-runtime/core/units';
 import { ATTACK_DEFS } from './attacks';
@@ -110,7 +112,7 @@ export const MAGIC_TAKEN: Partial<Record<UnitType, number>> = { golem: 2.0, drag
 export const INDIRECT_TAKEN: Partial<Record<UnitType, number>> = { rifleman: 0.8, artillery: 0.8 };
 
 /** ユニットそのものの力（兵数・兵種・指揮官・士気）。strength は武力（魔術師は知力を入れる。mightFor） */
-export interface UnitPower extends Pick<UnitStatus, 'soldiers' | 'morale' | 'leadership' | 'strength'> {
+export interface UnitPower extends Pick<UnitStatus, 'soldiers' | 'morale' | 'leadership' | 'strength' | 'attackBonus' | 'defenseBonus'> {
   type: UnitType;
 }
 
@@ -126,6 +128,8 @@ export interface Fighter extends UnitPower {
   encircled: boolean;
   /** 迎撃の構えの近接ユニットか（受けるダメージが減り、反撃が増える） */
   guarding: boolean;
+  /** 迎撃の構えの効果の割増（方円・鉄壁。無ければ 0） */
+  guardBonus?: number;
   /** 一斉攻撃に加わる味方の数（一斉攻撃のときだけ効く） */
   supporters: number;
   /** いる HEX の地形効果（受けるダメージを減らす割合） */
@@ -190,7 +194,12 @@ export function guard(unit: UnitPower): { troops: number; might: number } {
 export function baseDamage(att: UnitPower, def: UnitPower, kind: number, magic = false): number {
   const o = offense(att);
   const g = guard(def);
-  return Math.max(0, (o.troops * kind) / g.troops + o.might - (magic ? 0 : g.might)) * o.morale;
+  return Math.max(0, (o.troops * kind) / g.troops + o.might - (magic ? 0 : g.might)) * o.morale * skillRate(att, def);
+}
+
+/** 指揮官の兵科の熟練の倍率: (1 + att の攻撃力の割合) ÷ (1 + def の防御力の割合) */
+export function skillRate(att: Pick<UnitPower, 'attackBonus'>, def: Pick<UnitPower, 'defenseBonus'>): number {
+  return (1 + (att.attackBonus ?? 0)) / (1 + (def.defenseBonus ?? 0));
 }
 
 /** 基本攻撃力: 標準のユニット（STANDARD_UNIT）への通常攻撃の基本ダメージ（兵数） */
@@ -247,7 +256,7 @@ export function damageFactors(att: Fighter, def: Fighter, hit: Hit): DamageFacto
     terrain: 1 - defense,
     highGroundLevels: levels,
     highGround: highGroundRate(levels),
-    intercept: def.guarding && !magic ? INTERCEPT_GUARD : 1,
+    intercept: def.guarding && !magic ? INTERCEPT_GUARD / (1 + (def.guardBonus ?? 0)) : 1,
     volley: hit.volley ? volleyRate(att.supporters) : 1,
     magic: magic ? (MAGIC_TAKEN[def.type] ?? 1) : 1,
     indirect: hit.indirect ? (INDIRECT_TAKEN[def.type] ?? 1) : 1,
@@ -263,8 +272,8 @@ export function calcDamage(att: Fighter, def: Fighter, hit: Hit, roll: number): 
 }
 
 /** 反撃する def の、通常攻撃のダメージに対する反撃の割合（迎撃の構えなら増える） */
-export function counterRate(def: Pick<Fighter, 'guarding'>): number {
-  return COUNTER_RATE * (def.guarding ? INTERCEPT_COUNTER : 1);
+export function counterRate(def: Pick<Fighter, 'guarding' | 'guardBonus'>): number {
+  return COUNTER_RATE * (def.guarding ? INTERCEPT_COUNTER * (1 + (def.guardBonus ?? 0)) : 1);
 }
 
 /** att に攻撃された def（兵数は攻撃を受けた後）の反撃で、att が受けるダメージ */

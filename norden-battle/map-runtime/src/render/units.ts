@@ -148,7 +148,7 @@ export class UnitLayer {
       shadow.renderOrder = SHADOW_ORDER;
       this.group.add(shadow);
 
-      const image = this.art.get(unit.type, unit.team, facings.get(unit) ?? 'right');
+      const image = this.art.get(unit.look ?? unit.type, unit.team, facings.get(unit) ?? 'right');
       const sprite = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: image.texture,
@@ -180,7 +180,7 @@ export class UnitLayer {
     if (!u || !t) return;
     u.sprite.position.copy(foot);
     if (facing) {
-      const image = this.art.get(unit.type, unit.team, facing);
+      const image = this.art.get(unit.look ?? unit.type, unit.team, facing);
       if (image !== u.image) {
         u.image = image;
         u.sprite.material.map = image.texture;

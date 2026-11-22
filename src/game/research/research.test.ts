@@ -5,6 +5,7 @@ import {
   techBonus, techStatus,
   type CityState, type FactionResearch, type GameState,
 } from '..'
+import { CHARACTER_MAP } from '../../data/character'
 import { playing } from '../testing'
 
 /** No growth nor conditions: the characters' abilities are the data's */
@@ -100,6 +101,25 @@ describe('research points', () => {
     expect(next.cities[FLUEN].affairsBudget.research).toBe(500 - BALANCE.AFFAIRS_BUDGET_MIN)
     expect(next.lastEconomy!.cities[FLUEN].affairs.research).toEqual({ spent: BALANCE.AFFAIRS_BUDGET_MIN, gain: points })
     expect(next.lastEconomy!.research.carta).toMatchObject({ officers: points, total: points, techId: null })
+  })
+
+  it('gives a 研究担当官 of the 専門 of the 系統 researched +20% of their own points (クラリス 015: 物理文明)', () => {
+    expect(CHARACTER_MAP['015'].specialty).toBe('physical')
+    const base = setAffairsBudget(assign(assign(playing('carta'), FLUEN, '015', 'research'), FLUEN, '016', 'research'), FLUEN, 'research', 500)
+    const own = officerAbility(DATA, '015', 'research')
+    const other = officerAbility(DATA, '016', 'research')
+    const physical = setResearch(base, 'carta', 'phys')
+    expect(officerAbility(DATA, '015', 'research', 'physical')).toBeCloseTo(own * (1 + BALANCE.SPECIALTY_RESEARCH_BONUS))
+    expect(cityOutput(physical, FLUEN).officers.research).toBeCloseTo(own * (1 + BALANCE.SPECIALTY_RESEARCH_BONUS) + other)
+    // Another 系統 (魔法文明, or 兵法 for a technology with no branch), or nothing researched: no bonus
+    expect(cityOutput(setResearch(base, 'carta', 'arc'), FLUEN).officers.research).toBeCloseTo(own + other)
+    expect(officerAbility(DATA, '015', 'research', 'tactics')).toBeCloseTo(own)
+    expect(cityOutput(base, FLUEN).officers.research).toBeCloseTo(own + other)
+    // The economy run gets the points with it
+    const [, most] = researchOutput(physical, 'carta').officers
+    expect(most).toBe(affairsGain('research', own * (1 + BALANCE.SPECIALTY_RESEARCH_BONUS) + other, BALANCE.AFFAIRS_BUDGET_MAX, 0, () => 0))
+    // Only 研究担当官: 商業 is not research
+    expect(officerAbility(DATA, '015', 'commerce', 'physical')).toBeCloseTo(officerAbility(DATA, '015', 'commerce'))
   })
 
   it('makes no points in a neutral city, nor in another faction\'s', () => {

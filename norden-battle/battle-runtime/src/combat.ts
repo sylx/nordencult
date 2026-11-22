@@ -450,7 +450,7 @@ export function facilityResult(map: HexMap, kind: FiringFacility, defender: Comb
 }
 
 function fighter(map: HexMap, { unit, status, pos }: Combatant, encircled: boolean): Fighter {
-  const { soldiers, morale, leadership } = status;
+  const { soldiers, morale, leadership, attackBonus, defenseBonus, guardBonus } = status;
   const guarding = status.intercepting && !COMBAT_DEFS[unit.type].ranged;
   const cell = map.get(pos.col, pos.row);
   return {
@@ -459,8 +459,11 @@ function fighter(map: HexMap, { unit, status, pos }: Combatant, encircled: boole
     morale,
     leadership,
     strength: mightOf(unit, status),
+    ...(attackBonus && { attackBonus }),
+    ...(defenseBonus && { defenseBonus }),
     encircled,
     guarding,
+    ...(guardBonus && { guardBonus }),
     supporters: 0,
     defense: cell ? cellDefense(cell) : 0,
     walled: isWalled(cell),

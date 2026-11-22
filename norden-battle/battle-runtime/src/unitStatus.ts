@@ -47,6 +47,14 @@ export interface UnitStatus {
   leadership: number;
   strength: number;
   intelligence: number;
+  /**
+   * 指揮官の兵科の熟練で上がる攻撃力・防御力の割合（0.1 = +10%。与えるダメージに 1 + attackBonus を掛け、受けるダメージを
+   * 1 + defenseBonus で割る。damage.ts）。無ければ 0
+   */
+  attackBonus?: number;
+  defenseBonus?: number;
+  /** 近接の迎撃の構えの効果の割増（0.1 = +10%。構えの間、受けるダメージをさらに 1 + guardBonus で割り、反撃に掛ける）。無ければ 0 */
+  guardBonus?: number;
   /** このターンに移動したか（移動も攻撃もしていなければ敵の ZOC の中からでも動き出せる） */
   moved: boolean;
   /** このターンに攻撃したか（攻撃は 1 ターンに 1 回） */
@@ -110,6 +118,11 @@ export interface TroopInit {
   leadership: number;
   strength: number;
   intelligence: number;
+  /** 兵科の熟練の攻撃力・防御力の割合（UnitStatus.attackBonus・defenseBonus） */
+  attackBonus?: number;
+  defenseBonus?: number;
+  /** 近接の迎撃の構えの効果の割増（UnitStatus.guardBonus） */
+  guardBonus?: number;
   /** 部隊を率いる騎士の名前 */
   name?: string;
   /** 指揮官の顔をゲームの画像から切り出すときの指定（騎士の顔） */
@@ -140,6 +153,9 @@ export function troopStatus(type: UnitType, init: TroopInit): UnitStatus {
     leadership: init.leadership,
     strength: init.strength,
     intelligence: init.intelligence,
+    ...(init.attackBonus && { attackBonus: init.attackBonus }),
+    ...(init.defenseBonus && { defenseBonus: init.defenseBonus }),
+    ...(init.guardBonus && { guardBonus: init.guardBonus }),
     moved: false,
     attacked: false,
     justAttacked: false,
