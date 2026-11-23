@@ -10,7 +10,7 @@ const instruments = new Set(
   ),
 )
 
-test('指定された15曲だけを1軍、指定した2軍の曲だけにタグを付け、残りは2軍・タグなしにする', () => {
+test('指定された17曲だけを1軍、指定した2軍の曲だけにタグを付け、残りは2軍・タグなしにする', () => {
   const firstTeam = new Map([
     ['妖精の環', ['戦略画面', 'ノルディス家']],
     ['残影のレクイエム', ['戦闘敗北']],
@@ -25,12 +25,17 @@ test('指定された15曲だけを1軍、指定した2軍の曲だけにタグ�
     ['凱旋の叙勲', ['戦闘勝利']],
     ['国境線の斥候', ['戦略画面', '冬']],
     ['真昼の凱風', ['戦略画面', '夏']],
-    ['白樺の稜線', ['戦略画面', '秋']],
-    ['水晶の地図', ['戦略画面', '春']],
+    ['水晶の地図', ['戦略画面', '秋']],
+    ['銀鷲の紋章', ['エンディング', '法王府健在時']],
+    ['北方軍団の遠望', ['戦略画面', 'ヴァルハルト家']],
+    ['シルヴァの測量譜', ['戦略画面', 'カルタ書院']],
   ])
-  const taggedSecondTeam = new Map([['黄金の穂波、帰り道', ['戦略画面', '秋']]])
+  const taggedSecondTeam = new Map([
+    ['黄金の穂波、帰り道', ['戦略画面', '秋']],
+    ['白樺の稜線', ['戦略画面', '秋']],
+  ])
   assert.equal(filterSongs(1).length, firstTeam.size)
-  assert.equal(filterSongs(2).length, 15)
+  assert.equal(filterSongs(2).length, 16)
   for (const song of SONGS) {
     assert.equal(song.tier, firstTeam.has(song.title) ? 1 : 2, song.title)
     assert.deepEqual(song.tags, firstTeam.get(song.title) ?? taggedSecondTeam.get(song.title) ?? [], song.title)
@@ -39,15 +44,24 @@ test('指定された15曲だけを1軍、指定した2軍の曲だけにタグ�
 
 test('軍とタグで絞り込み、複数タグはすべて一致する曲を返す', () => {
   assert.deepEqual(filterSongs('all'), SONGS)
-  assert.deepEqual(filterSongs(1, ['戦略画面']).map((s) => s.title), ['妖精の環', '黄金の帆', '砂海の星詠み', '国境線の斥候', '真昼の凱風', '白樺の稜線', '水晶の地図'])
+  assert.deepEqual(filterSongs(1, ['戦略画面']).map((s) => s.title), [
+    '妖精の環',
+    '黄金の帆',
+    '砂海の星詠み',
+    '国境線の斥候',
+    '真昼の凱風',
+    '水晶の地図',
+    '北方軍団の遠望',
+    'シルヴァの測量譜',
+  ])
   assert.deepEqual(filterSongs('all', ['戦略画面', '冬']).map((s) => s.title), ['国境線の斥候'])
   assert.deepEqual(filterSongs(1, ['イベント', '法王府']).map((s) => s.title), ['白亜の聖都'])
-  assert.deepEqual(filterSongs(2, ['戦略画面']).map((s) => s.title), ['黄金の穂波、帰り道'])
-  assert.deepEqual(filterSongs('all', ['戦略画面', '秋']).map((s) => s.title), ['黄金の穂波、帰り道', '白樺の稜線'])
-  assert.deepEqual(filterSongs('all', ['戦略画面', '春']).map((s) => s.title), ['水晶の地図'])
+  assert.deepEqual(filterSongs(2, ['戦略画面']).map((s) => s.title), ['黄金の穂波、帰り道', '白樺の稜線'])
+  assert.deepEqual(filterSongs('all', ['戦略画面', '秋']).map((s) => s.title), ['黄金の穂波、帰り道', '白樺の稜線', '水晶の地図'])
+  assert.deepEqual(filterSongs('all', ['エンディング']).map((s) => s.title), ['銀鷲の紋章'])
   assert.deepEqual(filterSongs('all', ['冬', '夏']), [])
   assert.deepEqual(filterSongs('all', ['未登録']), [])
-  assert.equal(SONGS.length, 30)
+  assert.equal(SONGS.length, 33)
 })
 
 for (const song of SONGS) {

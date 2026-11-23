@@ -8,7 +8,7 @@ describe('FactionBar', () => {
     render(<FactionBar summary={{ gold: 1234, goldForecast: -56, production: 820, troops: 4500 }} cityName="フルーエン" />)
     const bar = screen.getByRole('group', { name: '勢力' })
     const gold = within(bar).getByRole('group', { name: '金' })
-    expect(gold).toHaveTextContent('1,234（−56）')
+    expect(gold).toHaveTextContent('1,234 (−56)')
     expect(gold).toHaveAttribute('aria-description', '次のターン −56')
     expect(within(bar).getByRole('group', { name: '総生産' })).toHaveTextContent('820')
     const troops = within(bar).getByRole('group', { name: '総兵力' })
@@ -33,17 +33,17 @@ describe('FactionBar', () => {
       const bar = screen.getByRole('group', { name: '勢力' })
       const gold = within(bar).getByRole('group', { name: '金' })
       // Not asked: as they are now, the change in the tooltip only
-      expect(gold).toHaveTextContent('1,000（+50）')
+      expect(gold).toHaveTextContent('1,000 (+50)')
       expect(within(bar).queryByLabelText(/前ターンから/)).not.toBeInTheDocument()
       expect(gold).toHaveAttribute('aria-description', '次のターン +50\n前ターンの変化 +120（収入 +300、俸禄 -180）')
 
       rerender(<FactionBar summary={summary} cityName="フルーエン" playGrowth onGrowthPlayed={onGrowthPlayed} />)
       expect(onGrowthPlayed).toHaveBeenCalledOnce()
-      expect(gold).toHaveTextContent('880（+50）120')
+      expect(gold).toHaveTextContent('880 (+50)120')
       expect(within(bar).getByRole('group', { name: '総生産' })).toHaveTextContent('84020')
       act(() => vi.advanceTimersByTime(3000))
       // Settled: the ▲▼ are gone
-      expect(gold).toHaveTextContent(/^金1,000（\+50）$/)
+      expect(gold).toHaveTextContent(/^金1,000 \(\+50\)$/)
       expect(within(bar).getByRole('group', { name: '総生産' })).toHaveTextContent(/^総生産820$/)
     } finally {
       vi.useRealTimers()

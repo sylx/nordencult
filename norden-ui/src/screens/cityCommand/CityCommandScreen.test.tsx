@@ -94,7 +94,7 @@ describe('CityCommandScreen', () => {
     expect(within(slots).queryByText('260 / 400')).not.toBeInTheDocument()
     expect(within(slots).getAllByText('空き')).toHaveLength(2)
     const faction = screen.getByRole('group', { name: '勢力' })
-    expect(within(faction).getByRole('group', { name: '金' })).toHaveTextContent('620（+110）')
+    expect(within(faction).getByRole('group', { name: '金' })).toHaveTextContent('620 (+110)')
     expect(within(screen.getByRole('group', { name: 'ターン情報' })).queryByText('620')).not.toBeInTheDocument()
   })
 
